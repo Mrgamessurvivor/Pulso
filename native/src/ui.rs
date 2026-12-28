@@ -33,10 +33,7 @@ impl App {
             let row = step - 2;
             d.rect(0, 0, 194, height, 0, SIDE);
             d.rect(193, 0, 1, height, 0, EDGE);
-            d.rect(18, top / 2 - 14, 28, 28, 8, GREEN);
-            for (i, n) in [3, 6, 9, 5, 3].iter().enumerate() {
-                d.rect(21 + i as i32 * 5, top / 2 - n, 2, n * 2, 1, INK);
-            }
+            d.logo(18, top / 2 - 14);
             d.label(56, 0, 125, top, "Pulso", 23, FG, 700);
             for (i, s) in PAGES.iter().enumerate() {
                 let y = if i >= 13 {

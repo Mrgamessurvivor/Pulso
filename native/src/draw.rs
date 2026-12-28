@@ -2,7 +2,11 @@ use std::ptr::null_mut;
 use windows_sys::Win32::{
     Foundation::RECT,
     Graphics::{Gdi::*, GdiPlus::*},
-    UI::Shell::SHCreateMemStream,
+    System::LibraryLoader::GetModuleHandleW,
+    UI::{
+        Shell::SHCreateMemStream,
+        WindowsAndMessaging::{DestroyIcon, DrawIconEx, LoadImageW, DI_NORMAL, HICON, IMAGE_ICON},
+    },
 };
 pub type Act = (&'static str, i32);
 pub const BG: u32 = 0x101213;
@@ -101,6 +105,7 @@ pub struct Canvas {
     pub dc: HDC,
     g: *mut GpGraphics,
     bmp: HBITMAP,
+    logo: HICON,
     old: HGDIOBJ,
     bits: *mut u8,
     pub w: i32,
@@ -145,13 +150,25 @@ impl Canvas {
             GdipCreateFromHDC(dc, &mut g);
             GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
             let s = w as f32 / 1280.;
+            let layout = crate::paint::Layout::new(w, h);
+            // Use the same icon as the Windows shell, once per surface, even on hover.
+            let size = (28. * layout.chrome()).round() as i32;
+            let logo = LoadImageW(
+                GetModuleHandleW(std::ptr::null()),
+                1usize as *const u16,
+                IMAGE_ICON,
+                size,
+                size,
+                0,
+            );
             GdipScaleWorldTransform(g, s, h as f32 / units as f32, MatrixOrderPrepend);
             Self {
                 dc,
                 g,
                 bmp,
                 old,
-                layout: crate::paint::Layout::new(w, h),
+                layout,
+                logo,
                 bits: bits.cast(),
                 w,
                 h,
@@ -303,6 +320,23 @@ impl Canvas {
             GdipCreatePen1(c | 0xff000000, n, UnitWorld, &mut p);
             GdipDrawLineI(self.g, p, x, y, u, v);
             GdipDeletePen(p);
+        }
+    }
+    pub fn logo(&self, x: i32, y: i32) {
+        if !self.logo.is_null() {
+            unsafe {
+                DrawIconEx(
+                    self.dc,
+                    (self.ox + x as f32 * self.s).round() as i32,
+                    (self.oy + y as f32 * self.sy).round() as i32,
+                    self.logo,
+                    0,
+                    0,
+                    0,
+                    null_mut(),
+                    DI_NORMAL,
+                );
+            }
         }
     }
     pub fn hero(&self, art: &Art, x: i32, y: i32, w: i32, h: i32, r: i32) {
@@ -584,6 +618,9 @@ impl Canvas {
 impl Drop for Canvas {
     fn drop(&mut self) {
         unsafe {
+            if !self.logo.is_null() {
+                DestroyIcon(self.logo);
+            }
             GdipDeleteGraphics(self.g);
             SelectObject(self.dc, self.old);
             DeleteObject(self.bmp);
