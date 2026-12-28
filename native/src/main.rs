@@ -648,6 +648,7 @@ fn main() {
         }
         let art = Art::new();
         app.entry = Instant::now();
+        app.page_entered = app.entry;
         STATE.with(|s| {
             s.replace(Some(State {
                 app,

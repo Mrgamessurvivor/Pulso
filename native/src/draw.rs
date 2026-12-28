@@ -9,14 +9,14 @@ use windows_sys::Win32::{
     },
 };
 pub type Act = (&'static str, i32);
-pub const BG: u32 = 0x101213;
-pub const SIDE: u32 = 0x17191b;
-pub const PANEL: u32 = 0x1c1f21;
-pub const SUB: u32 = 0x292d30;
-pub const EDGE: u32 = 0x34383b;
-pub const FG: u32 = 0xf6f6f1;
-pub const DIM: u32 = 0xb3b9bb;
-pub const GREEN: u32 = 0xc3f966;
+pub const BG: u32 = 0x10121c;
+pub const SIDE: u32 = 0x1b1f2c;
+pub const PANEL: u32 = 0x202533;
+pub const SUB: u32 = 0x333949;
+pub const EDGE: u32 = 0x404657;
+pub const FG: u32 = 0xf6f8fc;
+pub const DIM: u32 = 0xbbc3d4;
+pub const GREEN: u32 = 0xc3f977;
 pub const LILAC: u32 = 0xc9b9fd;
 pub const ICE: u32 = 0x9edcf5;
 pub const SUN: u32 = 0xffbf89;
@@ -292,6 +292,124 @@ impl Canvas {
             GdipDeletePath(p);
         }
     }
+    // GDI+ gradients use ARGB. Keep solid RGB drawing (including export) separate.
+    fn wash(&self, x: i32, y: i32, w: i32, h: i32, r: i32, colors: [u32; 2], horizontal: bool) {
+        self.gradient(x, y, w, h, r, &colors, &[0., 1.], horizontal)
+    }
+    fn gradient(
+        &self,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        r: i32,
+        colors: &[u32],
+        stops: &[f32],
+        horizontal: bool,
+    ) {
+        if w < 1 || h < 1 || colors.len() != stops.len() || colors.len() < 2 {
+            return;
+        }
+        unsafe {
+            let start = Point { X: x, Y: y };
+            let end = Point {
+                X: if horizontal { x + w } else { x },
+                Y: if horizontal { y } else { y + h },
+            };
+            let mut brush = null_mut();
+            if GdipCreateLineBrushI(
+                &start,
+                &end,
+                colors[0],
+                colors[colors.len() - 1],
+                WrapModeTileFlipXY,
+                &mut brush,
+            ) != 0
+            {
+                return;
+            }
+            if stops.len() > 2 {
+                GdipSetLinePresetBlend(brush, colors.as_ptr(), stops.as_ptr(), stops.len() as i32);
+            }
+            let p = self.path(x, y, w, h, r);
+            GdipFillPath(self.g, brush.cast(), p);
+            GdipDeletePath(p);
+            GdipDeleteBrush(brush.cast());
+        }
+    }
+    pub fn backdrop(&self) {
+        self.wash(221, 0, 1060, SCREEN_H, 0, [0xff1b2031, 0xff0f111b], false);
+    }
+    pub fn sidebar(&self, height: i32) {
+        // Opaque base keeps the cached navigation identical to a full redraw.
+        self.rect(0, 0, 194, height, 0, BG);
+        self.wash(0, 0, 194, height, 0, [0xff1b2031, 0xff0f111b], false);
+        self.wash(5, 8, 188, height - 16, 20, [0xff40485c, 0xff272b3c], false);
+        self.wash(6, 9, 186, height - 18, 19, [0xff272e40, 0xff181b28], false);
+    }
+    fn shadow(&self, x: i32, y: i32, w: i32, h: i32, r: i32) {
+        for (spread, dy, alpha) in [(3, 5, 0x10000000), (1, 3, 0x20000000), (0, 2, 0x30000000)] {
+            self.wash(
+                x - spread,
+                y + dy - spread,
+                w + spread * 2,
+                h + spread * 2,
+                r + spread,
+                [alpha, alpha],
+                false,
+            );
+        }
+    }
+    pub fn glass(&self, x: i32, y: i32, w: i32, h: i32, r: i32, tint: u32) {
+        self.shadow(x, y, w, h, r);
+        self.wash(
+            x,
+            y,
+            w,
+            h,
+            r,
+            [
+                0xff000000 | mix(tint, FG, 0.21),
+                0xff000000 | mix(tint, FG, 0.065),
+            ],
+            false,
+        );
+        self.wash(
+            x + 1,
+            y + 1,
+            w - 2,
+            h - 2,
+            r - 1,
+            [0xff000000 | mix(tint, FG, 0.045), 0xff000000 | tint],
+            false,
+        );
+    }
+    pub fn control(&self, x: i32, y: i32, w: i32, h: i32, c: u32) {
+        let radius = if h >= 42 { 14 } else { 11 };
+        self.rect(x, y, w, h, radius, mix(c, FG, 0.18));
+        self.wash(
+            x + 1,
+            y + 1,
+            w - 2,
+            h - 2,
+            radius - 1,
+            [0xff000000 | mix(c, FG, 0.05), 0xff000000 | mix(c, BG, 0.06)],
+            false,
+        );
+    }
+    pub fn arc(&self, x: i32, y: i32, r: i32, width: f32, start: f32, angle: f32, color: u32) {
+        if angle <= 0. {
+            return;
+        }
+        unsafe {
+            let mut pen = null_mut();
+            if GdipCreatePen1(0xff000000 | color, width, UnitWorld, &mut pen) != 0 {
+                return;
+            }
+            GdipDrawArcI(self.g, pen, x - r, y - r, r * 2, r * 2, start, angle);
+            GdipDeletePen(pen);
+        }
+    }
     pub fn dot(&self, x: i32, y: i32, w: i32, h: i32, c: u32) {
         unsafe {
             let mut b = null_mut();
@@ -339,12 +457,16 @@ impl Canvas {
             }
         }
     }
-    pub fn hero(&self, art: &Art, x: i32, y: i32, w: i32, h: i32, r: i32) {
+    pub fn hero(&self, art: &Art) {
+        let (x, y, w, h, r) = (257, 107, 985, 302, 24);
+        self.shadow(x, y, w, h, r);
+
         unsafe {
             let p = self.path(x, y, w, h, r);
             GdipSetClipPath(self.g, p, CombineModeReplace);
+            self.rect(x - 1, y - 1, w + 2, h + 2, 0, 0xc4f969);
             // Anchor the illustration at the right, leaving space for the text.
-            let image_w = ((h as f32 * self.sy * 1.5 / self.s).round() as i32).clamp(1, w * 5 / 4);
+            let image_w = ((h as f32 * self.sy * 1.5 / self.s).round() as i32).clamp(1, 688);
             let image_h = ((image_w as f32 * self.s / (1.5 * self.sy)).round() as i32).clamp(1, h);
             let image_x = x + w - image_w;
             GdipDrawImageRectRectI(
@@ -363,13 +485,50 @@ impl Canvas {
                 0,
                 null_mut(),
             );
+            // Fade the edge of the artwork into the lesson area at any aspect ratio.
+            // One continuous fill avoids a seam between adjoining antialiased edges.
+            let start = ((image_x - x) as f32 / w as f32).clamp(0.48, 0.65);
+            let end = (1. - 0.59 * image_w as f32 / w as f32)
+                .max(start + 0.11)
+                .min(0.99);
+            let span = end - start;
+            self.gradient(
+                x - 1,
+                y - 1,
+                w + 2,
+                h + 2,
+                0,
+                &[
+                    0xff182234, 0xff193638, 0xff21403b, 0xe02a473c, 0x73426542, 0x14466439,
+                    0x00466439, 0x00466439,
+                ],
+                &[
+                    0.,
+                    0.36,
+                    start,
+                    start + span * 0.28,
+                    start + span * 0.6,
+                    start + span * 0.86,
+                    end,
+                    1.,
+                ],
+                true,
+            );
+            self.wash(
+                x - 1,
+                y - 1,
+                w + 2,
+                h + 2,
+                0,
+                [0x05ffffff, 0x32071d1e],
+                false,
+            );
             GdipResetClip(self.g);
             GdipDeletePath(p);
         }
     }
     pub fn card(&self, x: i32, y: i32, w: i32, h: i32) {
-        self.rect(x, y, w, h, 18, 0x2b2e2f);
-        self.rect(x + 1, y + 1, w - 2, h - 2, 17, PANEL)
+        self.glass(x, y, w, h, 18, PANEL)
     }
     pub fn bar(&self, x: i32, y: i32, w: i32, p: f32, c: u32) {
         self.rect(x, y, w, 7, 4, EDGE);
@@ -587,7 +746,11 @@ impl Canvas {
         } else {
             c
         };
-        self.rect(x, y, w, h, 10, bg);
+        // Small stepper arrows share the background of the segmented control.
+        let arrow = w <= 36 && matches!(label.as_ref(), "‹" | "›");
+        if !arrow || c != SUB || over {
+            self.control(x, y, w, h, bg);
+        }
         let ink = if c == SUB || c == BG || c == SIDE || c == PANEL {
             FG
         } else {
@@ -596,7 +759,7 @@ impl Canvas {
         self.center(x + 4, y, w - 8, h, label, if h < 37 { 15 } else { 17 }, ink);
     }
     pub fn select(&mut self, x: i32, y: i32, w: i32, name: impl AsRef<str>, key: &'static str) {
-        self.rect(x, y, w, 42, 11, SUB);
+        self.control(x, y, w, 42, SUB);
         self.btn(x, y, 36, 42, "‹", (key, -1), SUB);
         *self.labels.last_mut().unwrap() = format!("Anterior. Actual {}", name.as_ref());
         self.center(x + 35, y, w - 70, 42, name.as_ref(), 16, FG);

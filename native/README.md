@@ -1,6 +1,6 @@
 # Pulso 4 · Windows x64
 
-[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.1/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.1/Pulso.exe) · [Novedades](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
+[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.2/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.2/Pulso.exe) · [Novedades](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
 
 Elige **Pulso-Setup.exe** para instalar en tu cuenta de Windows. La carpeta de instalación es `%LOCALAPPDATA%\Programs\Pulso`. Puedes desinstalar desde Aplicaciones instaladas. La aplicación, el instalador y el desinstalador son nativos. Están destinados a Windows 10 y 11 de 64 bits en procesadores x64. El instalador permite añadir un acceso directo al escritorio.
 

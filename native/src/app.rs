@@ -61,6 +61,7 @@ pub struct App {
     pub c: Course,
     pub p: V,
     pub page: usize,
+    pub page_entered: Instant,
     pub guide_tab: usize,
     pub source_start: i32,
     pub columns: bool,
@@ -170,6 +171,7 @@ impl App {
             update: Default::default(),
             p,
             page: 0,
+            page_entered: now,
             guide_tab: 0,
             source_start: 0,
             columns: false,
@@ -347,6 +349,9 @@ impl App {
         if self.vault.details {
             self.monitor.analyze(false);
             self.vault.details = false;
+        }
+        if self.page != i {
+            self.page_entered = Instant::now();
         }
         self.page = i;
         self.entry = Instant::now();

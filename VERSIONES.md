@@ -2,6 +2,7 @@
 
 | Versión | Incluye |
 | --- | --- |
+| [4.1.2](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.1.2) | Nuevo inicio de Windows, accesos rápidos animados, meta diaria y repaso según las tareas pendientes. |
 | [4.1.1](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.1.1) | Nuevo icono de Pulso en Codex, Windows y la web. Cinco barras marfil y un punto dorado, con 16 tamaños para Windows. |
 | [4.1.0](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.1.0) | Cinco juegos, escucha HX → Razer, tomas por lección, estrellas, recuperación opcional, armaduras guiadas y práctica en doce tonos. [50 mejoras](native/MEJORAS.md) |
 | [4.0.6](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.6) | Menús y controles compactos según la ventana y la escala de Windows. Aviso de versión con «Más tarde» y botón amarillo solo si hay una actualización. |

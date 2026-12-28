@@ -22,6 +22,60 @@ fn key(d: &mut Canvas, a: &App, x: i32, y: i32, w: i32) {
         "key",
     )
 }
+// One gesture per shortcut. Only the marks move, never the hit rectangles.
+fn practice_mark(d: &Canvas, x: i32, y: i32, kind: usize, c: u32, t: f32) {
+    let stroke = |x1, y1, x2, y2| d.line(x + x1, y + y1, x + x2, y + y2, 2., c);
+    match kind {
+        0 => {
+            // Sharp: two rails followed by the two crossbars.
+            for j in [-4, 4] {
+                let h = (t * 10.).round() as i32;
+                stroke(j + 1, -h, j - 1, h);
+                let w = (ease((t - 0.25) / 0.75) * 9.).round() as i32;
+                stroke(-w, j + 2, w, j - 2);
+            }
+        }
+        1 => {
+            let rise = ((1. - t) * 6.).round() as i32;
+            for (u, v) in [(-7, 8 + rise), (6, 5 + rise)] {
+                d.dot(x + u, y + v, 8, 6, c);
+                stroke(u + 3, v, u + 3, v - 16);
+            }
+            stroke(-4, -8 + rise, 9, -11 + rise);
+            stroke(-4, -6 + rise, 9, -9 + rise);
+        }
+        2 => {
+            for (j, h) in [4, 8, 12, 6, 9, 4].into_iter().enumerate() {
+                let r = (h as f32 * ease((t - j as f32 * 0.08) / 0.60)).round() as i32;
+                d.rect(x - 11 + j as i32 * 4, y - r, 3, 2 * r + 1, 2, c);
+            }
+        }
+        _ => {
+            let dots = [
+                (2, -11),
+                (-8, 1),
+                (0, 1),
+                (-2, 11),
+                (8, -2),
+                (1, -2),
+                (2, -11),
+            ];
+            for (i, p) in dots.windows(2).enumerate() {
+                let (u, v) = p[0];
+                let (a, b) = p[1];
+                let f = (t * 6. - i as f32).clamp(0., 1.);
+                if f > 0. {
+                    stroke(
+                        u,
+                        v,
+                        u + ((a - u) as f32 * f).round() as i32,
+                        v + ((b - v) as f32 * f).round() as i32,
+                    );
+                }
+            }
+        }
+    }
+}
 impl App {
     // Navigation is the first group of hit targets. Reuse them on hover
     // so a pointer crossing the sidebar never has to decode the cover.
@@ -29,42 +83,72 @@ impl App {
         d.chrome(0, 0, |d| {
             let height = (d.h as f32 / d.layout.chrome()).ceil() as i32;
             let top = (d.layout.header as f32 / d.layout.chrome()).round() as i32;
-            let step = ((height - top - 56) / 16).clamp(30, 40);
-            let row = step - 2;
-            d.rect(0, 0, 194, height, 0, SIDE);
-            d.rect(193, 0, 1, height, 0, EDGE);
-            d.logo(18, top / 2 - 14);
-            d.label(56, 0, 125, top, "Pulso", 23, FG, 700);
+            let step = ((height - top - 114) / 16).clamp(27, 46);
+            let row = step - 3;
+            d.sidebar(height);
+            d.logo(21, top / 2 - 10);
+            d.label(59, 4, 120, top, "Pulso", 24, FG, 700);
+            let enter = if self.p["reduce"].yes() {
+                1.
+            } else {
+                ease(self.page_entered.elapsed().as_secs_f32() / 0.27)
+            };
             for (i, s) in PAGES.iter().enumerate() {
                 let y = if i >= 13 {
-                    height - 14 - (16 - i as i32) * step
+                    height - 17 - (16 - i as i32) * step
                 } else {
-                    top + 8 + i as i32 * step + if i >= 8 { 16 } else { 0 }
+                    top + 30 + i as i32 * step + if i >= 8 { 32 } else { 0 }
                 };
-                if i == 8 || i == 13 {
-                    d.rect(19, y - 9, 155, 1, 0, EDGE)
+                if let Some(group) = match i {
+                    0 => Some("Estudio"),
+                    8 => Some("Práctica"),
+                    13 => Some("Personal"),
+                    _ => None,
+                } {
+                    d.label(22, y - 27, 146, 21, group, 13, 0x9caac2, 600);
                 }
                 let hot = if cached {
                     d.hits[i].has(d.cursor)
                 } else {
-                    d.hit(9, y, 176, row, ("go", i as i32))
+                    d.hit(12, y, 174, row, ("go", i as i32))
                 };
                 let current = self.page == i;
-                if current || hot {
-                    d.rect(9, y, 176, row, 8, if current { 0x2a3524 } else { SUB })
-                }
-                let color = if current {
-                    GREEN
-                } else if hot {
-                    FG
-                } else {
-                    DIM
+                let tint = match i {
+                    0..=2 => GREEN,
+                    3..=7 => LILAC,
+                    8..=12 => ICE,
+                    _ => SUN,
                 };
-                d.icon(14, y + (row - 28) / 2, ICON[i], 16, color);
+                if current {
+                    let color = mix(SUB, tint, 0.06 + 0.11 * enter);
+                    d.control(
+                        12,
+                        y,
+                        174,
+                        row,
+                        if hot { mix(color, FG, 0.05) } else { color },
+                    );
+                    let mark = (enter * (row - 15) as f32).round() as i32;
+                    d.rect(13, y + (row - mark) / 2, 3, mark, 2, tint);
+                } else if hot {
+                    d.rect(12, y, 174, row, 10, if d.press { EDGE } else { SUB });
+                }
+                let color = if current || hot { FG } else { 0xd1d7e4 };
+                d.icon(
+                    20,
+                    y + (row - 28) / 2,
+                    ICON[i],
+                    16,
+                    if current || hot {
+                        tint
+                    } else {
+                        mix(DIM, tint, 0.4)
+                    },
+                );
                 d.label(
-                    49,
+                    53,
                     y,
-                    132,
+                    130,
                     row,
                     s,
                     15,
@@ -97,12 +181,11 @@ impl App {
         let hot = d.hit(x, -17, 96, 34, ("monitor", 0));
         let tint = if active && monitor.ready { GREEN } else { SUB };
         let ink = if tint == GREEN { INK } else { FG };
-        d.rect(
+        d.control(
             x,
             -17,
             96,
             34,
-            10,
             if hot {
                 mix(tint, if d.press { BG } else { FG }, 0.14)
             } else {
@@ -151,6 +234,8 @@ impl App {
     }
     pub fn render(&self, d: &mut Canvas, art: &Art) {
         d.clear();
+        d.lesson();
+        d.backdrop();
         // An open selector owns pointer feedback, including over the controls below it.
         let cursor = d.cursor;
         let original_focus = d.focus;
@@ -171,7 +256,6 @@ impl App {
         let k = self.idx[page];
         let a = self.major();
         self.navigation(d, false);
-        d.lesson();
         let header_room = ((d.layout.x(1242) - d.layout.x(257)) as f32 / d.layout.chrome()) as i32;
         let controls = if self.update.ready().is_some() {
             412
@@ -237,7 +321,7 @@ impl App {
                 if held { ("stop", 0) } else { ("metro", 0) },
                 if held { SUN } else { SUB },
             );
-            d.rect(x + 117, -17, 128, 34, 9, SUB);
+            d.control(x + 117, -17, 128, 34, SUB);
             d.btn(x + 117, -17, 30, 34, "‹", ("tempo", -1), SUB);
             d.center(x + 146, -17, 70, 34, format!("{} BPM", self.bpm()), 14, FG);
             d.btn(x + 215, -17, 30, 34, "›", ("tempo", 1), SUB);
@@ -473,7 +557,7 @@ impl App {
                         let y = 229 + j as i32 / 3 * 137;
                         let b = d.hit(x, y, 316, 118, ("ear", j as i32 - k as i32));
                         let c = if k == j { INK } else { FG };
-                        d.rect(
+                        d.glass(
                             x,
                             y,
                             316,
@@ -618,134 +702,132 @@ impl App {
         let done = self.p["done"].count();
         let min = self.p["seconds"][&date()].n() / 60;
         let goal = self.p["goal"].n().max(5);
-        let step = if self.p["reduce"].yes() {
-            0
+        let entry = if self.p["reduce"].yes() {
+            1.
         } else {
-            ((1. - spring(d.reveal.min(1.))) * 12.) as i32
+            (self.page_entered.elapsed().as_secs_f32() / 0.46).min(1.)
         };
-        d.rect(257, 107, 985, 302, 23, GREEN);
-        d.hero(art, 767, 107, 475, 302, 23);
-        d.rect(739, 107, 55, 302, 0, GREEN);
-        d.t(
-            292,
-            137,
-            475,
-            "TU RUTA     /     LECCIÓN  ".to_string() + &format!("{:02}  DE  24", n + 1),
-            15,
-            INK,
-            true,
+        let step = ((1. - ease(entry)) * 9.).round() as i32;
+        d.hero(art);
+        d.rect(293, 139, 27, 4, 2, GREEN);
+        d.label(
+            331,
+            125,
+            352,
+            30,
+            &format!("MI RUTA   /   LECCIÓN {:02} DE 24", n + 1),
+            14,
+            GREEN,
+            600,
         );
-        d.t(
-            290,
-            181 + step,
-            492,
-            title,
-            if title.chars().count() > 24 { 31 } else { 40 },
-            INK,
-            true,
-        );
-        d.para(293, 248, 458, 60, self.c.route[n][2], 18, INK);
+        let size = match title.chars().count() {
+            0..=19 => 41,
+            20..=22 => 36,
+            _ => 33,
+        };
+        d.label(290, 165 + step, 465, 59, title, size, FG, 700);
+        d.para(293, 239 + step, 438, 68, self.c.route[n][2], 18, 0xd8e9e6);
         d.btn(
             293,
-            327,
-            207,
-            52,
+            324,
+            189,
+            51,
             if done == 0 && n == 0 {
                 "Empezar   →"
             } else {
                 "Continuar   →"
             },
             ("continue", 0),
-            BG,
+            GREEN,
         );
-        d.center(514, 329, 165, 48, format!("{done} / 24 quizzes"), 16, INK);
-        d.t(257, 439, 581, "Práctica rápida", 26, FG, true);
-        d.t(
-            957,
-            448,
-            285,
-            "              ELIGE UN EJERCICIO",
-            14,
-            DIM,
-            true,
+        d.label(
+            514,
+            320,
+            226,
+            32,
+            &format!("{done} de 24 pruebas superadas"),
+            15,
+            FG,
+            600,
         );
-        for (i, (name, sub, ic, c, act)) in [
-            ("Armaduras", "Reconoce el tono", 3, LILAC, ("go", 4)),
-            ("Leer notas", "Clave de Fa", 5, ICE, ("go", 5)),
-            ("Oído musical", "Canta y compara", 9, SUN, ("go", 9)),
-            ("Quiz rápido", "10 preguntas", 4, GREEN, ("begin", 3)),
+        for j in 0usize..24 {
+            let fill = if self.p["done"].arr().contains(&j.into()) {
+                GREEN
+            } else {
+                0x57716c
+            };
+            d.rect(515 + 8 * j as i32, 359, 5, 7, 2, fill);
+        }
+        d.label(257, 430, 581, 50, "Práctica rápida", 25, FG, 600);
+        for (i, (name, sub, c, act)) in [
+            ("Armaduras", "Reconoce el tono", LILAC, ("go", 3)),
+            ("Leer notas", "Clave de Fa", ICE, ("go", 5)),
+            ("Oído musical", "Canta y compara", SUN, ("go", 9)),
+            ("Quiz rápido", "10 preguntas", GREEN, ("begin", 3)),
         ]
         .into_iter()
         .enumerate()
         {
-            if d.portrait() {
-                let x = 257 + i as i32 % 2 * 500;
-                let y = 484 + i as i32 / 2 * 81;
-                let b = d.hit(x, y, 485, 72, act);
-                d.rect(
-                    x,
-                    y,
-                    485,
-                    72,
-                    14,
-                    if b { mix(PANEL, c, 0.09) } else { PANEL },
-                );
-                d.fit(x + 42, y + 36, |d| {
-                    d.rect(x + 21, y + 15, 42, 42, 12, mix(PANEL, c, 0.15));
-                    d.icon(x + 26, y + 20, ICON[ic], 20, c);
-                });
-                d.t(x + 83, y + 10, 330, name, 21, FG, true);
-                d.t(x + 83, y + 39, 350, sub, 16, DIM, false);
-                d.icon(x + 425, y + 22, '\u{e76c}', 14, DIM);
-                continue;
-            }
-            let x = 257 + i as i32 * 250;
-            let y = 491;
-            let b = d.hit(x, y, 235, 145, act);
-            let y = y - if b && !self.p["reduce"].yes() { 3 } else { 0 };
-            d.rect(
-                x,
-                y,
-                235,
-                145,
-                17,
-                if b { mix(PANEL, c, 0.09) } else { PANEL },
-            );
-            d.fit(x + 38, y + 36, |d| {
-                d.rect(x + 18, y + 16, 41, 41, 12, mix(PANEL, c, 0.15));
-                d.icon(x + 23, y + 21, ICON[ic], 20, c);
+            let narrow = d.portrait();
+            let (x, y, w, h) = if narrow {
+                (257 + i as i32 % 2 * 500, 484 + i as i32 / 2 * 81, 485, 72)
+            } else {
+                (257 + i as i32 * 250, 491, 235, 145)
+            };
+            let hot = d.hit(x, y, w, h, act);
+            let t = ease((entry - 0.075 * i as f32) / 0.775);
+            let tint = mix(PANEL, c, if hot && !d.press { 0.155 } else { 0.048 });
+            d.glass(x, y, w, h, 18, tint);
+            let cx = x + 41;
+            let cy = y + if narrow { 36 } else { 39 };
+            d.fit(cx, cy, |d| {
+                d.rect(cx - 22, cy - 22, 44, 44, 14, mix(tint, c, 0.135));
+                practice_mark(d, cx, cy, i, c, t);
             });
-            d.icon(x + 186, y + 13, '\u{e76c}', 14, DIM);
-            d.t(x + 19, y + 69, 204, name, 21, FG, true);
-            d.t(x + 19, y + 104, 201, sub, 16, DIM, false)
+            let arrow = x + w - 44;
+            d.fit(arrow + 13, cy, |d| {
+                d.icon(arrow, cy - 13, '\u{e76c}', 14, if hot { c } else { DIM })
+            });
+            let (tx, ty) = if narrow {
+                (x + 82, y + 6)
+            } else {
+                (x + 19, y + 64)
+            };
+            let tw = if narrow { 338 } else { 204 };
+            d.label(tx, ty, tw, 32, name, 21, FG, 600);
+            d.label(tx, ty + 32, tw, 28, sub, 16, DIM, 400);
         }
         d.card(257, 660, 985, 107);
-        d.t(281, 680, 348, "Meta de hoy", 19, FG, true);
-        d.t(
-            281,
-            713,
-            336,
-            format!("{min} de {goal} min de estudio"),
+        let fraction = (min as f32 / goal as f32).clamp(0., 1.);
+        d.fit(311, 713, |d| {
+            d.arc(311, 713, 28, 5., -90., 360., EDGE);
+            d.arc(311, 713, 28, 5., -90., 360. * fraction * ease(entry), GREEN);
+            d.icon(295, 697, '\u{e916}', 20, GREEN);
+        });
+        d.label(361, 678, 295, 32, "Meta de hoy", 20, FG, 600);
+        d.label(
+            361,
+            711,
+            295,
+            32,
+            &format!("{min} de {goal} min de estudio"),
             16,
             DIM,
-            false,
+            400,
         );
-        d.bar(554, 710, 378, min as f32 / goal as f32, GREEN);
+        d.bar(625, 710, 326, fraction, GREEN);
+        let due = self.due().len();
         d.btn(
             1002,
             692,
             214,
             44,
-            if self.due().is_empty() {
+            if due == 0 {
                 "Ver progreso".into()
             } else {
-                format!("{} para repasar", self.due().len())
+                format!("{due} para repasar")
             },
-            if self.due().is_empty() {
-                ("go", 13)
-            } else {
-                ("begin", 5)
-            },
+            if due == 0 { ("go", 13) } else { ("begin", 5) },
             SUB,
         );
     }
@@ -1921,9 +2003,9 @@ impl App {
             .filter(|i| self.p["lab"]["steps"][&i.to_string()]["mastered"].yes())
             .count();
         for (i, (s, t)) in [
-            ("Quizzes de ruta", format!("{done} / 24")),
-            ("Dominadas", format!("{mastered} / 240")),
-            ("Acierto en PC", accuracy),
+            ("Pruebas de ruta", format!("{done} / 24")),
+            ("Lecciones dominadas", format!("{mastered} / 240")),
+            ("Aciertos", accuracy),
             (
                 "Hoy",
                 format!("{} min", self.p["seconds"][&date()].n() / 60),
@@ -1936,7 +2018,14 @@ impl App {
             d.card(x, 108, 235, 114);
             d.t(x + 20, 124, 192, s, 16, DIM, true);
             d.t(x + 20, 157, 200, t, 30, [GREEN, ICE, SUN, LILAC][i], true);
-            if i == 3 {
+            if i < 3 {
+                let ratio = match i {
+                    0 => done as f32 / 24.,
+                    1 => mastered as f32 / 240.,
+                    _ => correct as f32 / total.max(1) as f32,
+                };
+                d.bar(x + 20, 201, 194, ratio, [GREEN, ICE, SUN][i]);
+            } else {
                 d.t(
                     x + 13,
                     196,
@@ -1956,7 +2045,24 @@ impl App {
         d.t(279, 264, 421, "Últimas rondas", 22, FG, true);
         let runs = self.p["sessions"].arr();
         if runs.is_empty() {
-            d.para(279,323,403,102,"Al terminar tu primera ronda verás aquí tus aciertos y el tiempo mediano de las respuestas correctas.",18,DIM);
+            d.fit(497, 382, |d| {
+                d.dot(497, 382, 82, 82, mix(PANEL, ICE, 0.09));
+                for (i, level) in [12, 22, 16, 34].into_iter().enumerate() {
+                    let height = (level as f32 * ease(d.reveal)).round() as i32;
+                    d.rect(479 + i as i32 * 10, 397 - height, 6, height, 3, ICE);
+                }
+            });
+            d.center(284, 449, 426, 33, "Aún no hay rondas", 21, FG);
+            d.center(
+                282,
+                490,
+                430,
+                29,
+                "Completa una para ver tus aciertos",
+                17,
+                DIM,
+            );
+            d.center(282, 518, 430, 29, "y tu tiempo de respuesta.", 17, DIM);
         }
         for (i, r) in runs.iter().take(6).enumerate() {
             let y = 318 + i as i32 * 50;
@@ -2011,18 +2117,27 @@ impl App {
                 );
                 d.para(782, 380, 424, 166, entry["text"].s(), 18, FG);
             } else {
-                d.para(
-                    781,
-                    320,
-                    403,
-                    186,
-                    "Anota algo que ya puedes tocar y un objetivo para la próxima sesión.",
-                    18,
+                d.fit(1000, 382, |d| {
+                    d.dot(1000, 382, 82, 82, mix(PANEL, LILAC, 0.09));
+                    for (i, len) in [36, 36, 24].into_iter().enumerate() {
+                        let w =
+                            (len as f32 * ease((d.reveal - i as f32 * 0.18) / 0.64)).round() as i32;
+                        d.rect(982, 368 + i as i32 * 12, w, 4, 2, LILAC);
+                    }
+                });
+                d.center(782, 449, 436, 33, "¿Qué lograste tocar hoy?", 21, FG);
+                d.center(
+                    782,
+                    490,
+                    436,
+                    29,
+                    "Anota un avance y tu próxima meta.",
+                    17,
                     DIM,
                 );
             }
             d.btn(
-                780,
+                if j.is_empty() { 880 } else { 780 },
                 563,
                 240,
                 46,
@@ -2031,13 +2146,18 @@ impl App {
                 LILAC,
             )
         }
+        let due = self.due().len();
         d.btn(
             257,
             681,
             309,
             54,
-            format!("Repasar pendientes   ·   {}", self.due().len()),
-            ("begin", 5),
+            if due == 0 {
+                "Quiz rápido   ·   10 preguntas".into()
+            } else {
+                format!("Repasar pendientes   ·   {due}")
+            },
+            if due == 0 { ("begin", 3) } else { ("begin", 5) },
             GREEN,
         );
         d.btn(580, 681, 319, 54, "Importar copia", ("import", 0), SUB);

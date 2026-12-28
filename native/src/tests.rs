@@ -57,6 +57,7 @@ fn screens() {
     for p in 0..16 {
         a.go(p);
         a.entry -= std::time::Duration::from_secs(1);
+        a.page_entered = a.entry;
         render(&mut d, &a, &art, &p.to_string())
     }
     assert_eq!(d.hits.iter().filter(|h| h.a.0 == "source").count(), 7);
@@ -1086,4 +1087,60 @@ fn backbeat_drops_only_the_right_clicks() {
         .map(|x| x.iter().any(|n| *n != 0))
         .collect();
     assert_eq!(sounded, [true, true, true, true, false, true, false, true]);
+}
+#[test]
+fn home_controls_and_motion() {
+    let art = Art::new();
+    for (w, h) in [(900, 1100), (1366, 681)] {
+        let mut d = Canvas::screen(w, h);
+        let mut a = App::new(data::fresh());
+        a.readonly = true;
+        a.p["reduce"] = false.into();
+        a.entry = Instant::now();
+        a.page_entered = a.entry;
+        a.render(&mut d, &art);
+        let hits = d.hits.clone();
+        a.page_entered -= std::time::Duration::from_secs(1);
+        a.entry = a.page_entered;
+        a.render(&mut d, &art);
+        assert_eq!(hits, d.hits);
+        let last = d.pixels().to_vec();
+        a.p["reduce"] = true.into();
+        a.entry = Instant::now();
+        a.page_entered = a.entry;
+        a.render(&mut d, &art);
+        assert_eq!(hits, d.hits);
+        assert!(
+            d.pixels() == last,
+            "Reduced motion must equal the settled frame"
+        );
+        let actions: Vec<_> = hits
+            .iter()
+            .filter(|hit| hit.x >= 257 && hit.y >= 480 && hit.y < 645)
+            .map(|hit| hit.a)
+            .collect();
+        assert_eq!(actions, [("go", 3), ("go", 5), ("go", 9), ("begin", 3)]);
+        a.act(actions[0]);
+        assert_eq!(app::PAGES[a.page], "Armaduras");
+    }
+}
+
+#[test]
+fn progress_offers_practice_only_when_review_queue_is_empty() {
+    let art = Art::new();
+    let mut d = Canvas::screen(1280, SCREEN_H);
+    let mut a = App::new(data::fresh());
+    a.readonly = true;
+    for kind in [3, 5] {
+        if kind == 5 {
+            a.p["study"][&app::studyid(0)]["due"] = data::date().into();
+        }
+        a.go(13);
+        a.render(&mut d, &art);
+        let primary = d.hits.iter().find(|hit| hit.a.0 == "begin").unwrap().a;
+        assert_eq!(primary, ("begin", kind));
+        a.act(primary);
+        let quiz = a.quiz.as_ref().unwrap();
+        assert_eq!(quiz.count, if kind == 3 { 10 } else { 1 });
+    }
 }
