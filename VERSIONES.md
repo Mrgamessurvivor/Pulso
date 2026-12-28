@@ -2,6 +2,7 @@
 
 | Versión | Incluye |
 | --- | --- |
+| [4.0.2](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.2) | Avisos de versión, actualización verificada, reinicio con confirmación y licencia MIT. |
 | [4.0.1](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.1) | Guía rápida, 13 fuentes con iconos propios, desplazamiento integrado, versión enlazada y nueva portada del repositorio. |
 | [4.0.0](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.0) | Aplicación e instalador en Rust para Windows x64, selector de ejercicios, calibración y grabación local. |
 | [3.0.0](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v3.0.0) | Armaduras, escalas y entrenamiento de velocidad en la edición web. |

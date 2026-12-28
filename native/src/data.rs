@@ -306,7 +306,7 @@ pub fn fresh() -> V {
 pub fn export(p: &V) -> String {
     format!("{{\"pulso\":4,\"data\":{}}}", p.dump())
 }
-pub fn read(s: &str) -> Option<V> {
+pub fn json(s: &str) -> Option<V> {
     if s.len() > 12_000_000 {
         return None;
     }
@@ -315,7 +315,11 @@ pub fn read(s: &str) -> Option<V> {
         remaining: 400000,
     };
     let v = parser.value(0)?;
-    if !parser.s.trim().is_empty() || !(1..=4).contains(&v["pulso"].n()) {
+    parser.s.trim().is_empty().then_some(v)
+}
+pub fn read(s: &str) -> Option<V> {
+    let v = json(s)?;
+    if !(1..=4).contains(&v["pulso"].n()) {
         return None;
     }
     let mut p = v["data"].clone();

@@ -8,6 +8,7 @@ mod guide;
 mod install;
 mod music;
 mod ui;
+mod update;
 mod visual;
 use app::App;
 use draw::*;
@@ -73,6 +74,9 @@ impl State {
                 self.act(("scroll", delta));
                 return true;
             }
+        }
+        if self.app.update.busy {
+            return true;
         }
         if let Some(i) = self.app.menu {
             let next = match code {
@@ -283,11 +287,27 @@ impl State {
             }
             MM_MIM_DATA => self.app.cc(l as usize),
             WM_TIMER => {
-                if !self.app.tick() || IsIconic(h) != 0 {
+                let dirty = self.app.tick();
+                if self.app.update.restart {
+                    self.app.stop();
+                    self.app.halt_mic();
+                    DestroyWindow(h);
+                    return Some(0);
+                }
+                if !dirty || IsIconic(h) != 0 {
                     return Some(0);
                 }
             }
             WM_CLOSE => {
+                if self.app.update.busy {
+                    if !files::confirm(
+                        h,
+                        "Hay una actualización en curso. ¿Cancelar la descarga y cerrar Pulso?",
+                    ) {
+                        return Some(0);
+                    }
+                    self.app.update.cancel();
+                }
                 if self.app.mic.is_some() || self.app.takes.iter().any(|t| !t.is_empty()) {
                     if !files::confirm(h,"Las tomas A y B están en memoria. ¿Cerrar Pulso? Guarda en WAV lo que quieras conservar antes de salir."){return Some(0)}
                 }
@@ -319,6 +339,9 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: usize, l: isize) -> isize {
 fn main() {
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--verify-github")) {
+            std::process::exit(if update::verify_online() { 0 } else { 1 })
+        }
         if install::dispatch() {
             return;
         }
@@ -409,6 +432,7 @@ fn main() {
         SetTimer(h, 1, 24, None);
         ShowWindow(h, SW_SHOW);
         UpdateWindow(h);
+        update::notify_success();
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             TranslateMessage(&msg);

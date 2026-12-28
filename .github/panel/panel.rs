@@ -59,15 +59,16 @@ fn main() {
     let nc = c.iter().sum::<usize>();
     let nr = a.iter().sum::<usize>();
     let np = b.iter().sum::<usize>();
+    let active = c.iter().filter(|&&x| x > 0).count();
     let mut s = format!(
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 328" width="960" height="328" role="img" aria-label="Pulso. {nc} commits, {nr} versiones y {np} solicitudes nuevas en treinta días">
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 328" width="960" height="328" role="img" aria-label="Pulso. Commits en treinta días, {nc}. Versiones, {nr}. Solicitudes nuevas, {np}.">
  <style>
  text{{font-family:'Segoe UI',Ubuntu,Arial,sans-serif}}
  .frame{{fill:#10151b;stroke:#333c47}} .grid{{stroke:#26313d}} .fg{{fill:#eff2f4}} .sub{{fill:#b2bfcb}}
  </style>
  <rect x="1" y="4" width="958" height="68" rx="12" class="frame"/>
  <path stroke="#c4fa68" stroke-width="4" stroke-linecap="round" d="M22 36v5m7-12v19m7-24v29m7-22v15m7-10v5"/>
- <text x="69" y="35" font-size="19" font-weight="700" fill="#c4fa68">{nc} commits en los últimos 30 días</text>
+ <text x="69" y="35" font-size="19" font-weight="700" fill="#c4fa68">Commits en los últimos 30 días · {nc}</text>
  <text x="69" y="55" font-size="13" class="sub">Rama principal · Actividad diaria</text>"##
     );
     let peak = c.iter().max().unwrap().to_owned().max(1);
@@ -87,7 +88,7 @@ fn main() {
         "#ffbf72",
         "Última versión",
         version,
-        &format!("{nr} publicaciones en el período"),
+        &format!("Publicaciones en el período · {nr}"),
     ));
     s.push_str(&bars(
         &b,
@@ -95,7 +96,7 @@ fn main() {
         "#c6aeff",
         "Solicitudes abiertas",
         &open.to_string(),
-        &format!("{np} solicitudes creadas en el período"),
+        &format!("Nuevas en el período · {np}"),
     ));
     s.push_str(&bars(
         &c,
@@ -103,7 +104,7 @@ fn main() {
         "#98dffd",
         "Commits en main",
         &nc.to_string(),
-        &format!("{} días con cambios", c.iter().filter(|&&x| x > 0).count()),
+        &format!("Días con cambios · {active}"),
     ));
     write!(s,r#"<text x="2" y="317" font-size="13" class="sub">{}  —  {}  ·  UTC</text><text x="958" y="317" text-anchor="end" font-size="13" class="sub">Pulso   /   GitHub Actions</text></svg>"#,days[0],days[29]).unwrap();
     fs::write("actividad.svg", s).unwrap();

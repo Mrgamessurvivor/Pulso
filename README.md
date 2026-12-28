@@ -9,8 +9,9 @@
 </blockquote>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.1"><img alt="Versión 4.0.1" src="https://img.shields.io/badge/versi%C3%B3n-v4.0.1-c4fa68?style=flat-square"></a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.2"><img alt="Versión 4.0.2" src="https://img.shields.io/badge/versi%C3%B3n-v4.0.2-c4fa68?style=flat-square"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml"><img alt="Compilación y pruebas de Windows" src="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/blob/main/LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-7eddbc?style=flat-square"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-6cbaef?style=flat-square">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-nativo-f5ae76?style=flat-square&amp;logo=rust">
   <img alt="Funciona sin conexión" src="https://img.shields.io/badge/pr%C3%A1ctica-sin_conexi%C3%B3n-bca4ff?style=flat-square">
@@ -24,14 +25,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.1/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
-  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.1/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.1/SHA256SUMS.txt">Verificar archivos</a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.2/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
+  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.2/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.2/SHA256SUMS.txt">Verificar archivos</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/panel.yml"><img src="docs/actividad.svg" alt="Actividad real de Pulso durante los últimos treinta días" width="100%"></a>
   <br><sub>Panel diario generado por <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/panel.yml">GitHub Actions</a> con datos del repositorio.</sub>
 </p>
+
+## Actualizar desde Windows
+
+Desde **Pulso 4.0.2**, un aviso indica si hay una versión estable nueva. En **Ajustes → Buscar actualizaciones**, selecciona **Actualizar y reiniciar**. Al volver a abrirse, Pulso confirma la versión instalada. Si usas una edición anterior, descarga el instalador una vez.
+
+[Licencia MIT](LICENSE) · [Cómo funcionan las actualizaciones](native/README.md#actualizaciones)
 
 ## Primeros cinco minutos
 
@@ -116,4 +123,4 @@ Se genera `build/Pulso.html` y su verificación `build/SHA256SUMS.txt`. También
 
 </details>
 
-<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.1">Pulso · v4.0.1</a></p>
+<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.2">Pulso · v4.0.2</a></p>

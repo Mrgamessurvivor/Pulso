@@ -57,6 +57,7 @@ pub struct Play {
     pub bpm: i32,
 }
 pub struct App {
+    pub update: crate::update::Updater,
     pub c: Course,
     pub p: V,
     pub page: usize,
@@ -162,6 +163,7 @@ impl App {
             .collect();
         Self {
             c: Course::new(),
+            update: Default::default(),
             p,
             page: 0,
             guide_tab: 0,
@@ -563,6 +565,7 @@ impl App {
     pub fn tick(&mut self) -> bool {
         let mut dirty =
             self.entry.elapsed().as_millis() < 550 || self.hover.elapsed().as_millis() < 540;
+        dirty |= self.poll_update();
         if self.last_save.elapsed().as_secs() > 30 {
             self.persist();
             dirty = true
@@ -1088,6 +1091,9 @@ pub fn ear(k: usize, abc: bool) -> Q {
 impl App {
     pub fn act(&mut self, a: Act) {
         let (k, d) = a;
+        if self.update.busy {
+            return;
+        }
         if self.live && matches!(k, "tempo" | "line" | "metro" | "vol" | "cal" | "clearcal") {
             self.say("Detén la captura antes de cambiar el modelo o el tempo.");
             return;
@@ -1174,6 +1180,21 @@ impl App {
             "scroll" => self.source_start = (self.source_start + d).clamp(0, 6),
             "guidetab" => self.guide_tab = 1 - self.guide_tab,
             "source" => self.open_source(z),
+            "license" => {
+                crate::install::confirm(include_str!("../../LICENSE"), 0);
+            }
+            "check" => self.check_updates(true),
+            "auto" => {
+                self.p["manualUpdates"] = (!self.p["manualUpdates"].yes()).into();
+                self.persist();
+                if !self.p["manualUpdates"].yes() {
+                    self.check_updates(true)
+                } else {
+                    self.update.cancel();
+                    self.update.status = "Avisos automáticos desactivados.".into();
+                }
+            }
+            "update" => self.request_update(),
             "release" => self.open_link(RELEASE),
             "continue" => {
                 self.idx[1] = self.p["current"].n() as usize;

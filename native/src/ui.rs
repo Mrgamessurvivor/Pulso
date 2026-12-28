@@ -68,8 +68,20 @@ impl App {
             d.icon(23, y + 4, ICON[i], 18, color);
             d.text_nav(62, y, 140, s, color);
         }
-        d.dot(32, 775, 8, 8, GREEN);
-        d.t(45, 764, 158, "Sin conexión", 14, DIM, false);
+        if let Some(r) = &self.update.available {
+            d.btn(
+                13,
+                754,
+                195,
+                39,
+                format!("Actualizar · v{}", r.version),
+                ("go", 14),
+                GREEN,
+            )
+        } else {
+            d.dot(32, 775, 8, 8, GREEN);
+            d.t(45, 764, 158, "Estudio local", 14, DIM, false);
+        }
         let held = self.play.is_some();
         d.t(
             257,
@@ -404,6 +416,28 @@ impl App {
         d.finish();
         if !active && matches!(page, 5 | 11) {
             self.selector(d)
+        }
+        if self.update.busy {
+            d.hits.clear();
+            d.rect(295, 335, 920, 140, 18, 0x303838);
+            d.center(
+                306,
+                358,
+                890,
+                50,
+                "Descargando y verificando la actualización…",
+                24,
+                GREEN,
+            );
+            d.center(
+                306,
+                413,
+                890,
+                34,
+                "Pulso volverá a abrirse cuando termine.",
+                18,
+                FG,
+            )
         }
     }
     fn home_ui(&self, d: &mut Canvas, art: &Art) {
@@ -1588,10 +1622,11 @@ impl App {
             ("reduce", 0),
             on(self.p["reduce"].yes()),
         );
-        d.t(257, 524, 961, "Atajos del estudio", 25, FG, true);
-        d.para(257,577,930,117,"1 a 4   ·   Responder preguntas              Enter   ·   Avanzar              Esc   ·   Detener\nEspacio   ·   Marcar el pulso en Ritmo        Tab   ·   Recorrer controles\nEl progreso se guarda en este equipo. Puedes moverlo con un archivo JSON.",18,DIM);
-        d.btn(257, 694, 272, 50, "Importar progreso", ("import", 0), LILAC);
-        d.btn(544, 694, 265, 50, "Exportar copia", ("export", 0), SUB);
+        self.update_controls(d);
+        d.para(257,638,976,78,"1 a 4   ·   Responder preguntas              Enter   ·   Avanzar              Esc   ·   Detener\nEspacio   ·   Marcar el pulso en Ritmo        Tab   ·   Recorrer controles\nEl progreso se guarda en este equipo. Solo se consulta la versión publicada en GitHub.",16,DIM);
+        d.btn(257, 725, 272, 50, "Importar progreso", ("import", 0), LILAC);
+        d.btn(544, 725, 265, 50, "Exportar copia", ("export", 0), SUB);
+        d.btn(825, 725, 225, 50, "Licencia MIT", ("license", 0), SUB);
     }
     fn progress_ui(&self, d: &mut Canvas) {
         let done = self.p["done"].count();

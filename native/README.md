@@ -1,6 +1,6 @@
 # Pulso 4 · Windows x64
 
-[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.1/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.1/Pulso.exe) · [Primera práctica](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
+[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.2/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.2/Pulso.exe) · [Primera práctica](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
 
 Elige **Pulso-Setup.exe** para instalar en tu cuenta de Windows. La carpeta de instalación es `%LOCALAPPDATA%\Programs\Pulso`. Puedes desinstalar desde Aplicaciones instaladas. La aplicación, el instalador y el desinstalador son nativos. Están destinados a Windows 10 y 11 de 64 bits en procesadores x64. El instalador permite añadir un acceso directo al escritorio.
 
@@ -19,7 +19,17 @@ Elige **Pulso-Setup.exe** para instalar en tu cuenta de Windows. La carpeta de i
 
 ## Guía y fuentes
 
-Hay una ilustración distinta en cada una de las 13 referencias y en los cuatro apartados de ayuda. En la lista puedes usar la rueda del ratón, arrastrar el indicador, pulsar ↑, ↓, Inicio, Fin, Re Pág o Av Pág. **Dos columnas** muestra todos los enlaces a la vez. El pie indica la versión del programa instalado y permite abrir su publicación en GitHub. Solo la consulta de enlaces externos necesita internet.
+Hay una ilustración distinta en cada una de las 13 referencias y en los cuatro apartados de ayuda. En la lista puedes usar la rueda del ratón, arrastrar el indicador, pulsar ↑, ↓, Inicio, Fin, Re Pág o Av Pág. **Dos columnas** muestra todos los enlaces a la vez. El pie indica la versión del programa instalado y permite abrir su publicación en GitHub. Puedes practicar sin conexión. Las referencias y la búsqueda de versiones usan internet.
+
+## Actualizaciones
+
+Al abrir Pulso y cada cuatro horas, el programa consulta la publicación estable más reciente del repositorio público. No envía el progreso, las tomas ni las notas de la bitácora. Para usar solo comprobaciones manuales, abre **Ajustes** y desactiva **Avisos automáticos**.
+
+Cuando aparezca una versión nueva, guarda las tomas en WAV, termina las rondas activas y pulsa **Actualizar y reiniciar**. Pulso solicita confirmación, guarda el perfil y comprueba que el archivo recibido coincide en nombre, versión, tamaño y SHA-256 con el instalador publicado en GitHub. Esta comprobación depende de la cuenta que publica el release. Los ejecutables carecen de firma de editor. Si la conexión falla puedes seguir estudiando.
+
+El nuevo instalador comprueba el arranque del programa y conserva los accesos existentes. Al finalizar se abre Pulso con un aviso de confirmación. Desde el modo portátil se instala la aplicación para el usuario actual y se conserva el archivo portátil original. Este mecanismo requiere la versión 4.0.2 o posterior.
+
+El proyecto se distribuye con [licencia MIT](../LICENSE).
 
 ![Fuentes en formato de lista](docs/lista.png)
 

@@ -35,7 +35,11 @@ unsafe extern "system" fn cancel_test(
 }
 fn choose(dir: &Path, test: bool) -> io::Result<Option<bool>> {
     unsafe {
-        let title = wide("Pulso 4.0.1   ·   Instalación para Windows");
+        let title = wide(concat!(
+            "Pulso ",
+            env!("CARGO_PKG_VERSION"),
+            "   ·   Instalación para Windows"
+        ));
         let update = dir.join("Pulso.exe").exists();
         let head = wide(if update {
             "Actualizar Pulso"
@@ -82,7 +86,7 @@ fn deploy(dir: &Path, register_app: bool) -> io::Result<()> {
     let exe = dir.join("Pulso.exe");
     let flag = dir.join(".pulso-app");
     let old = dir.join("Pulso.previous");
-    let stage = dir.join("Pulso.installing");
+    let stage = dir.join("Pulso.installing.exe");
     let update = exe.try_exists()?;
     let marked = flag.try_exists()?;
     if ((marked || update) && fs::read_to_string(&flag).unwrap_or_default() != "Pulso.Bajo")
@@ -99,6 +103,11 @@ fn deploy(dir: &Path, register_app: bool) -> io::Result<()> {
         drop(file);
         if fs::read(&stage)? != PAYLOAD {
             return Err(Error::other("No se pudo verificar la copia."));
+        }
+        if !Command::new(&stage).arg("--self-test").status()?.success() {
+            return Err(Error::other(
+                "No arrancó la nueva versión. Se conserva la instalación anterior.",
+            ));
         }
         if !marked {
             fs::File::create_new(&flag)?.write_all(b"Pulso.Bajo")?;
@@ -153,6 +162,7 @@ fn check() -> io::Result<()> {
         if fs::read(&exe)? != PAYLOAD || !shortcut(&exe, &file, true)? {
             return Err(Error::other("No se pudo verificar el acceso directo."));
         }
+        reopen(&dir, true)?;
         let status = Command::new(&exe).arg("--self-test").status()?;
         if !status.success() {
             return Err(Error::other("No se pudo iniciar la aplicación."));
@@ -165,12 +175,67 @@ fn check() -> io::Result<()> {
     let _ = fs::remove_dir(dir);
     res
 }
+fn reopen(dir: &Path, check: bool) -> io::Result<()> {
+    let mut command = Command::new(dir.join("Pulso.exe"));
+    command.current_dir(dir);
+    if check {
+        if !command
+            .arg("--self-test")
+            .arg("--updated")
+            .arg(env!("CARGO_PKG_VERSION"))
+            .status()?
+            .success()
+        {
+            return Err(Error::other("No se pudo reiniciar la aplicación."));
+        }
+    } else {
+        command
+            .arg("--updated")
+            .arg(env!("CARGO_PKG_VERSION"))
+            .spawn()?;
+    }
+    Ok(())
+}
+fn apply_update(dir: &Path) -> io::Result<()> {
+    if env::args().nth(2).as_deref() != Some(env!("CARGO_PKG_VERSION")) {
+        return Err(Error::other("No coincide la versión solicitada."));
+    }
+    let exe = dir.join("Pulso.exe");
+    let temp = env::current_exe()?;
+    if temp.parent().and_then(|p| p.file_name()) != Some(std::ffi::OsStr::new("Actualizaciones")) {
+        return Err(Error::other("Inicia la actualización desde Pulso."));
+    }
+    for _ in 0..100 {
+        if unsafe { FindWindowW(wide("Pulso.Native.4").as_ptr(), null()) }.is_null() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100))
+    }
+    if !unsafe { FindWindowW(wide("Pulso.Native.4").as_ptr(), null()) }.is_null() {
+        return Err(Error::other("Cierra Pulso para poder continuar."));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(450));
+    if let Err(e) = deploy(dir, true) {
+        if fs::read_to_string(dir.join(".pulso-app")).unwrap_or_default() == "Pulso.Bajo"
+            && exe.exists()
+        {
+            let _ = Command::new(exe).spawn();
+        }
+        return Err(e);
+    }
+    let _ = shortcut(&exe, &links().next().unwrap()?, true);
+    reopen(dir, false)
+}
 fn run(test: bool) -> io::Result<()> {
     let _apt = Apartment::new()?;
     if test {
         return check();
     }
     let dir = location()?;
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--update")) {
+        return apply_update(&dir);
+    }
+    let updating = dir.join("Pulso.exe").is_file();
     let Some(desktop) = choose(&dir, false)? else {
         return Ok(());
     };
@@ -193,7 +258,11 @@ fn run(test: bool) -> io::Result<()> {
         MB_YESNO | MB_ICONINFORMATION,
     ) == IDYES
     {
-        Command::new(exe).spawn()?;
+        if updating {
+            reopen(&dir, false)?;
+        } else {
+            Command::new(exe).spawn()?;
+        }
     }
     Ok(())
 }
