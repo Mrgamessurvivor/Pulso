@@ -74,7 +74,7 @@ impl Drop for Art {
         }
     }
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hit {
     pub x: i32,
     pub y: i32,

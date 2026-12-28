@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Mrgamessurvivor/Pulso/v4.0.2/docs/pulso.svg" width="94" height="94" alt="Logo de Pulso">
+  <img src="https://raw.githubusercontent.com/Mrgamessurvivor/Pulso/v4.0.3/docs/pulso.svg" width="94" height="94" alt="Logo de Pulso">
 </p>
 
 <h1 align="center">Pulso</h1>
@@ -9,7 +9,7 @@
 </blockquote>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.2"><img alt="Versión 4.0.2" src="https://img.shields.io/badge/versi%C3%B3n-v4.0.2-c4fa68?style=flat-square"></a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.3"><img alt="Versión 4.0.3" src="https://img.shields.io/badge/versi%C3%B3n-v4.0.3-c4fa68?style=flat-square"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml"><img alt="Compilación y pruebas de Windows" src="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/blob/main/LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-7eddbc?style=flat-square"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-6cbaef?style=flat-square">
@@ -25,30 +25,31 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.2/Pulso-Setup.exe"><img src="https://raw.githubusercontent.com/Mrgamessurvivor/Pulso/v4.0.2/docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
-  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.2/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.2/SHA256SUMS.txt">Verificar archivos</a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.3/Pulso-Setup.exe"><img src="https://raw.githubusercontent.com/Mrgamessurvivor/Pulso/v4.0.3/docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
+  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.3/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.3/SHA256SUMS.txt">Verificar archivos</a>
 </p>
 
-## Novedades de la versión 4.0.2
+## Menús sin destellos · v4.0.3
 
-**Actualizar y reiniciar** permite instalar futuras versiones sin salir a buscar el archivo. Si tienes una edición anterior, descarga el instalador de esta página una vez.
+Corregimos el parpadeo al pasar el ratón por la barra lateral y por **Cambiar ejercicio**. Se notaba especialmente al maximizar la ventana.
 
-- Pulso comprueba los releases estables al abrirse y cada cuatro horas. Puedes desactivar los avisos o buscar una actualización desde Ajustes.
-- Antes de cerrar, guarda el perfil y verifica la descarga con el tamaño y la suma SHA-256 de GitHub. Las tomas temporales se deben guardar en WAV. La app avisa si hay tomas en memoria.
-- El instalador comprueba que la nueva aplicación arranque, la instala y vuelve a abrirla. Al iniciar, Pulso confirma la versión instalada. Al actualizar desde la edición portátil se conserva el archivo portátil y se inicia la edición instalada.
-- Incluye la [licencia MIT](https://github.com/Mrgamessurvivor/Pulso/blob/v4.0.2/LICENSE), también disponible en Ajustes.
+- Pulso mantiene visible el contenido mientras prepara el siguiente dibujo. Los márgenes se pintan por separado, con el color de fondo del estudio.
+- Al recorrer el menú, solo se actualizan las opciones que entran y salen del resaltado. El selector bloquea los controles que quedan debajo y mantiene la selección con teclado.
+- Las pruebas comparan los píxeles de la navegación con la pantalla completa en cuatro tamaños de ventana. También comprueban los márgenes y el selector de Partituras y Toca y escucha.
+
+Si usas **4.0.2**, guarda tus tomas en WAV y ve a **Ajustes → Buscar actualizaciones → Actualizar y reiniciar**. Pulso conserva tu progreso y confirma la versión al volver a abrirse. Si vienes de una versión anterior, usa el instalador.
 
 ## Guía y controles de práctica
 
 - **Guía y fuentes** incluye 13 referencias y cuatro apartados de ayuda. Cada uno tiene su propio icono. Puedes elegir una lista o dos columnas.
 - La barra de desplazamiento deja visible el fondo de Pulso. Funciona con la rueda, arrastrando el indicador y con el teclado.
-- Al pie de cada pantalla, **Pulso · v4.0.2** enlaza a esta publicación. La versión se comprueba durante la compilación.
+- Al pie de cada pantalla, **Pulso · v4.0.3** enlaza a esta publicación. La versión se comprueba durante la compilación.
 
-![Fuentes con iconos individuales](https://raw.githubusercontent.com/Mrgamessurvivor/Pulso/v4.0.2/native/docs/fuentes.png)
+![Fuentes con iconos individuales](https://raw.githubusercontent.com/Mrgamessurvivor/Pulso/v4.0.3/native/docs/fuentes.png)
 
 ## Instalación
 
-**[Descarga Pulso-Setup.exe](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.2/Pulso-Setup.exe)** y pulsa **Instalar**. El asistente crea el acceso en Inicio y permite añadir otro al escritorio. Si prefieres ejecutarlo directamente, descarga solo **Pulso.exe**.
+**[Descarga Pulso-Setup.exe](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.3/Pulso-Setup.exe)** y pulsa **Instalar**. El asistente crea el acceso en Inicio y permite añadir otro al escritorio. Si prefieres ejecutarlo directamente, descarga solo **Pulso.exe**.
 
 La interfaz, el audio, el instalador y los ejercicios interactivos ahora funcionan en Rust con las API de Windows. Para practicar solo necesitas el ejecutable. La ilustración y el contenido del curso van incluidos.
 
@@ -72,7 +73,7 @@ En [Pulso 3](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v3.0.0), expo
 
 Usa auriculares y una entrada limpia. Guarda cada toma en WAV antes de salir. Los efectos se aplican a los sonidos del programa. La detección requiere una sola nota cada vez. La importación MIDI y MusicXML admite líneas monofónicas sencillas. La edición web anterior sigue disponible y conserva sus informes históricos.
 
-Los ejecutables se distribuyen sin firma digital. Puedes comprobar cada descarga con **SHA256SUMS.txt**. Código y [guía de uso](https://github.com/Mrgamessurvivor/Pulso/tree/v4.0.2/native).
+Los ejecutables se distribuyen sin firma digital. Puedes comprobar cada descarga con **SHA256SUMS.txt**. Código y [guía de uso](https://github.com/Mrgamessurvivor/Pulso/tree/v4.0.3/native).
 
 
 <p align="center">
@@ -80,4 +81,4 @@ Los ejecutables se distribuyen sin firma digital. Puedes comprobar cada descarga
   <br><sub>Panel diario generado por <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/panel.yml">GitHub Actions</a> con datos del repositorio.</sub>
 </p>
 
-<p align="center">Pulso · v4.0.2</p>
+<p align="center">Pulso · v4.0.3</p>

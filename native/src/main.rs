@@ -7,6 +7,7 @@ mod files;
 mod guide;
 mod install;
 mod music;
+mod paint;
 mod ui;
 mod update;
 mod visual;
@@ -22,31 +23,90 @@ use windows_sys::Win32::{
     Graphics::Gdi::*,
     Media::MM_MIM_DATA,
     System::{LibraryLoader::GetModuleHandleW, Threading::CreateMutexW},
-    UI::{HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+    UI::{Controls::WM_MOUSELEAVE, HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 struct State {
     app: App,
     c: Canvas,
     art: Art,
     down: Option<Act>,
+    tracking: bool,
     x: i32,
     y: i32,
 }
 thread_local! {static STATE:RefCell<Option<State>>=const{RefCell::new(None)};}
 impl State {
+    fn target(&self, point: (i32, i32)) -> Option<Hit> {
+        self.c.hits.iter().rev().find(|b| b.has(point)).copied()
+    }
     fn hit(&self) -> Option<Act> {
-        self.c
-            .hits
-            .iter()
-            .rev()
-            .find(|b| b.has(self.c.cursor))
-            .map(|b| b.a)
+        self.target(self.c.cursor).map(|b| b.a)
+    }
+    fn point(&self, x: i32, y: i32) -> (i32, i32) {
+        let (x, y) = (x - self.x, y - self.y);
+        if x < 0 || y < 0 || x >= self.c.w || y >= self.c.h {
+            return (-1, -1);
+        }
+        (x * 1280 / self.c.w, y * SCREEN_H / self.c.h)
     }
     fn track(&mut self, l: isize) {
-        self.c.cursor = (
-            ((l as i16 as i32) - self.x) * 1280 / self.c.w,
-            ((l >> 16) as i16 as i32 - self.y) * SCREEN_H / self.c.h,
-        )
+        self.c.cursor = self.point(l as i16 as i32, (l >> 16) as i16 as i32)
+    }
+    fn hover_damage(&mut self, old: Option<Hit>) -> [Option<Hit>; 2] {
+        let now = self.target(self.c.cursor);
+        if now == old {
+            return [None, None];
+        }
+        if let Some(prev) = self.app.menu {
+            // The previous row may have been highlighted with the keyboard.
+            if let Some(Hit {
+                a: ("choose", v), ..
+            }) = now
+            {
+                if v >= 0 && v as usize != prev {
+                    self.app.menu = Some(v as usize);
+                    let prior = self
+                        .c
+                        .hits
+                        .iter()
+                        .find(|b| b.a == ("choose", prev as i32))
+                        .copied();
+                    return [prior, now];
+                }
+            }
+            return [None, None];
+        }
+        [old, now]
+    }
+    unsafe fn repaint_hover(&mut self, h: HWND, old: Option<Hit>) {
+        let frame = RECT {
+            left: self.x,
+            top: self.y,
+            right: self.x + self.c.w,
+            bottom: self.y + self.c.h,
+        };
+        for hit in self.hover_damage(old).into_iter().flatten() {
+            InvalidateRect(h, &paint::damage(frame, hit), 0);
+        }
+    }
+    fn render_frame(&mut self, frame: RECT, dirty: RECT) {
+        let width = frame.right - frame.left;
+        let height = frame.bottom - frame.top;
+        let moved = self.x != frame.left || self.y != frame.top;
+        self.x = frame.left;
+        self.y = frame.top;
+        if width != self.c.w || height != self.c.h {
+            let mut next = Canvas::screen(width, height);
+            next.focus = self.c.focus;
+            next.press = self.c.press;
+            self.c = next;
+        } else if !moved
+            && paint::nav_only(frame, dirty)
+            && self.app.refresh_navigation(&mut self.c)
+        {
+            return;
+        }
+        self.app.render(&mut self.c, &self.art);
     }
     fn act(&mut self, a: Act) {
         self.app.act(a);
@@ -178,54 +238,63 @@ impl State {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let dc = BeginPaint(h, &mut ps);
-                let mut r = RECT::default();
-                GetClientRect(h, &mut r);
-                let width = r.right.min(r.bottom * 1280 / SCREEN_H).clamp(16, 4096);
-                let height = width * SCREEN_H / 1280;
-                self.x = (r.right - width) / 2;
-                self.y = (r.bottom - height) / 2;
-                if width != self.c.w {
-                    self.c = Canvas::screen(width, height)
+                let mut client = RECT::default();
+                GetClientRect(h, &mut client);
+                if client.right > 0
+                    && client.bottom > 0
+                    && ps.rcPaint.right > ps.rcPaint.left
+                    && ps.rcPaint.bottom > ps.rcPaint.top
+                {
+                    let frame = paint::viewport(client);
+                    self.render_frame(frame, ps.rcPaint);
+                    paint::present(dc, self.c.dc, client, frame, ps.rcPaint);
                 }
-                self.app.render(&mut self.c, &self.art);
-                if self.x != 0 || self.y != 0 {
-                    FillRect(dc, &r, GetStockObject(BLACK_BRUSH).cast());
-                }
-                BitBlt(dc, self.x, self.y, width, height, self.c.dc, 0, 0, SRCCOPY);
                 EndPaint(h, &ps);
                 return Some(0);
             }
-            WM_ERASEBKGND => return Some(1),
             WM_MOUSEWHEEL if self.app.is_list() => {
                 self.app.wheel_guide((w >> 16) as i16 as i32);
                 self.c.focus = usize::MAX;
                 self.c.hits.clear();
             }
             WM_MOUSEMOVE => {
-                let old = self.hit();
+                if !self.tracking {
+                    let mut track = TRACKMOUSEEVENT {
+                        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                        dwFlags: TME_LEAVE,
+                        hwndTrack: h,
+                        dwHoverTime: 0,
+                    };
+                    self.tracking = TrackMouseEvent(&mut track) != 0;
+                }
+                let old = self.target(self.c.cursor);
                 self.track(l);
                 if let Some(("drag", dy)) = self.down {
                     self.app.move_thumb(self.c.cursor.1 - dy);
                     InvalidateRect(h, null(), 0);
-                    return Some(0);
+                } else {
+                    self.repaint_hover(h, old);
                 }
-                if self.hit() == old {
-                    return Some(0);
-                }
-                if let Some(("choose", v)) = self.hit() {
-                    if self.app.menu.is_some() && v >= 0 {
-                        self.app.menu = Some(v as usize)
-                    }
-                }
+                return Some(0);
+            }
+            WM_MOUSELEAVE => {
+                self.tracking = false;
+                let old = self.target(self.c.cursor);
+                self.c.cursor = (-1, -1);
+                self.repaint_hover(h, old);
+                return Some(0);
             }
             WM_SETCURSOR if l as u16 == HTCLIENT as u16 => {
+                // WM_SETCURSOR arrives before WM_MOUSEMOVE for the current position.
+                let mut p = POINT::default();
+                let hot = GetCursorPos(&mut p) != 0
+                    && ScreenToClient(h, &mut p) != 0
+                    && self
+                        .target(self.point(p.x, p.y))
+                        .is_some_and(|b| b.a != ("choose", -1));
                 SetCursor(LoadCursorW(
                     null_mut(),
-                    if self.hit().is_some() {
-                        IDC_HAND
-                    } else {
-                        IDC_ARROW
-                    },
+                    if hot { IDC_HAND } else { IDC_ARROW },
                 ));
                 return Some(1);
             }
@@ -324,6 +393,9 @@ impl State {
     }
 }
 unsafe extern "system" fn window(h: HWND, m: u32, w: usize, l: isize) -> isize {
+    if m == WM_ERASEBKGND {
+        return 1;
+    }
     if m == WM_DESTROY {
         PostQuitMessage(0);
         return 0;
@@ -425,6 +497,7 @@ fn main() {
                 c: Canvas::screen(width, width * SCREEN_H / 1280),
                 art,
                 down: None,
+                tracking: false,
                 x: 0,
                 y: 0,
             }))

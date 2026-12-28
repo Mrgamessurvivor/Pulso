@@ -23,8 +23,65 @@ fn key(d: &mut Canvas, a: &App, x: i32, y: i32, w: i32) {
     )
 }
 impl App {
+    // Navigation is the first group of hit targets. Reuse them on hover
+    // so a pointer crossing the sidebar never has to decode the cover.
+    fn navigation(&self, d: &mut Canvas, cached: bool) {
+        for (i, s) in PAGES.iter().enumerate() {
+            let y = 92
+                + i as i32 * 39
+                + if i >= 13 {
+                    39
+                } else if i >= 8 {
+                    18
+                } else {
+                    0
+                };
+            if i == 8 || i == 13 {
+                d.rect(24, y - 11, 169, 1, 0, EDGE)
+            }
+            let b = if cached {
+                d.hits[i].has(d.cursor)
+            } else {
+                d.hit(13, y, 195, 38, ("go", i as i32))
+            };
+            let current = self.page == i;
+            if current || b {
+                d.rect(13, y, 195, 38, 10, if current { 0x2c3825 } else { SUB })
+            }
+            let color = if current {
+                GREEN
+            } else if b {
+                FG
+            } else {
+                DIM
+            };
+            d.icon(23, y + 4, ICON[i], 18, color);
+            d.text_nav(62, y, 140, s, color);
+        }
+    }
+    pub fn refresh_navigation(&self, d: &mut Canvas) -> bool {
+        if self.menu.is_some()
+            || self.update.available.is_some()
+            || d.focus != usize::MAX
+            || d.hits.len() < PAGES.len()
+            || !d.hits[..PAGES.len()]
+                .iter()
+                .enumerate()
+                .all(|(i, h)| h.a == ("go", i as i32))
+        {
+            return false;
+        }
+        d.rect(4, 84, 213, 677, 0, SIDE);
+        self.navigation(d, true);
+        true
+    }
     pub fn render(&self, d: &mut Canvas, art: &Art) {
         d.clear();
+        // An open selector owns pointer feedback, including over the controls below it.
+        let cursor = d.cursor;
+        if self.menu.is_some() {
+            d.cursor = (-1, -1);
+        }
         let t = self.entry.elapsed().as_secs_f32();
         let still = self.p["reduce"].yes();
         d.reveal = if still { 1. } else { t / 0.43 };
@@ -40,34 +97,7 @@ impl App {
         }
         d.t(76, 18, 130, "Pulso", 31, FG, true);
         d.t(77, 55, 130, "BAJO   /   JAZZ", 11, DIM, true);
-        for (i, s) in PAGES.iter().enumerate() {
-            let y = 92
-                + i as i32 * 39
-                + if i >= 13 {
-                    39
-                } else if i >= 8 {
-                    18
-                } else {
-                    0
-                };
-            if i == 8 || i == 13 {
-                d.rect(24, y - 11, 169, 1, 0, EDGE)
-            }
-            let b = d.hit(13, y, 195, 38, ("go", i as i32));
-            let current = page == i;
-            if current || b {
-                d.rect(13, y, 195, 38, 10, if current { 0x2c3825 } else { SUB })
-            }
-            let color = if current {
-                GREEN
-            } else if b {
-                FG
-            } else {
-                DIM
-            };
-            d.icon(23, y + 4, ICON[i], 18, color);
-            d.text_nav(62, y, 140, s, color);
-        }
+        self.navigation(d, false);
         if let Some(r) = &self.update.available {
             d.btn(
                 13,
@@ -414,6 +444,7 @@ impl App {
             if linked { GREEN } else { DIM },
         );
         d.finish();
+        d.cursor = cursor;
         if !active && matches!(page, 5 | 11) {
             self.selector(d)
         }

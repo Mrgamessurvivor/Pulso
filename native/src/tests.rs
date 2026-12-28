@@ -157,6 +157,7 @@ fn selector() {
         c: d,
         art,
         down: None,
+        tracking: false,
         x: 0,
         y: 0,
     };
@@ -197,4 +198,184 @@ fn scrolling() {
     assert!(!a.is_list());
     a.render(&mut d, &art);
     assert!(!d.hits.iter().any(|h| h.a.0 == "rail"));
+}
+
+#[test]
+fn margins_never_paint_over_the_app() {
+    for (width, height) in [
+        (1280, 840),
+        (1223, 802),
+        (1920, 1017),
+        (1365, 768),
+        (1001, 876),
+        (3840, 2160),
+        (5119, 2879),
+    ] {
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: width,
+            bottom: height,
+        };
+        let frame = paint::viewport(client);
+        let mut area = (frame.right - frame.left) * (frame.bottom - frame.top);
+        for r in paint::margins(client, frame) {
+            assert!(r.left >= 0 && r.top >= 0 && r.right <= width && r.bottom <= height);
+            assert!(
+                r.right <= frame.left
+                    || r.left >= frame.right
+                    || r.bottom <= frame.top
+                    || r.top >= frame.bottom
+            );
+            area += (r.right - r.left) * (r.bottom - r.top);
+        }
+        assert_eq!(area, width * height);
+        if width == 1223 {
+            assert_eq!(frame.right - frame.left, width);
+        }
+    }
+}
+
+fn hover_state(width: i32, height: i32) -> State {
+    let mut a = App::new(data::fresh());
+    a.readonly = false;
+    a.p["reduce"] = true.into();
+    a.entry -= std::time::Duration::from_secs(3);
+    let art = Art::new();
+    State {
+        app: a,
+        c: Canvas::screen(width, height),
+        art,
+        down: None,
+        tracking: false,
+        x: 0,
+        y: 0,
+    }
+}
+
+// Exercise the actual GDI presentation on a memory surface. After each hover,
+// the screen must match a fresh full render, including fractional scale factors.
+fn hover_step(
+    s: &mut State,
+    screen: &Canvas,
+    expected: &mut Canvas,
+    frame: RECT,
+    point: (i32, i32),
+    nav: bool,
+) {
+    let old = s.target(s.c.cursor);
+    s.c.cursor = point;
+    let delta = s.hover_damage(old);
+    let client = RECT {
+        left: 0,
+        top: 0,
+        right: screen.w,
+        bottom: screen.h,
+    };
+    for hit in delta.into_iter().flatten() {
+        let dirty = paint::damage(frame, hit);
+        assert!((dirty.right - dirty.left) * (dirty.bottom - dirty.top) < screen.w * screen.h / 16);
+        if nav {
+            assert!(paint::nav_only(frame, dirty));
+        }
+        s.render_frame(frame, dirty);
+        unsafe {
+            paint::present(screen.dc, s.c.dc, client, frame, dirty);
+        }
+    }
+    expected.cursor = point;
+    s.app.render(expected, &s.art);
+    let actual = screen.pixels();
+    let reference = expected.pixels();
+    for y in 0..expected.h {
+        let i = ((frame.top + y) * screen.w + frame.left) as usize * 4;
+        let j = (y * expected.w) as usize * 4;
+        let span = expected.w as usize * 4;
+        if actual[i..i + span] == reference[j..j + span] {
+            continue;
+        }
+        if let Some(k) = actual[i..i + span]
+            .iter()
+            .zip(&reference[j..j + span])
+            .position(|(a, b)| a != b)
+        {
+            panic!(
+                "hover {point:?}, at scale {}: difference at ({}, {y}), {} vs {}",
+                expected.w,
+                k / 4,
+                actual[i + k],
+                reference[j + k]
+            );
+        }
+    }
+    assert_eq!(s.c.hits, expected.hits);
+}
+
+#[test]
+fn sidebar_hover_matches_full_frame() {
+    for (width, height) in [(1280, 840), (1365, 768), (1001, 876), (1920, 1017)] {
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: width,
+            bottom: height,
+        };
+        let frame = paint::viewport(client);
+        let mut s = hover_state(frame.right - frame.left, frame.bottom - frame.top);
+        let screen = Canvas::screen(width, height);
+        let mut reference = Canvas::screen(s.c.w, s.c.h);
+        s.render_frame(frame, client);
+        unsafe {
+            paint::present(screen.dc, s.c.dc, client, frame, client);
+        }
+        let rows = s.c.hits[..app::PAGES.len()].to_vec();
+        for h in rows {
+            hover_step(
+                &mut s,
+                &screen,
+                &mut reference,
+                frame,
+                (h.x + 35, h.y + 18),
+                true,
+            );
+            let prior = s.target(s.c.cursor);
+            s.c.cursor.0 += 2;
+            assert_eq!(s.hover_damage(prior), [None, None]);
+        }
+        hover_step(&mut s, &screen, &mut reference, frame, (-1, -1), true);
+    }
+}
+
+#[test]
+fn selector_hover_matches_full_frame() {
+    let client = RECT {
+        left: 0,
+        top: 0,
+        right: 1365,
+        bottom: 768,
+    };
+    let frame = paint::viewport(client);
+    let mut s = hover_state(frame.right - frame.left, frame.bottom - frame.top);
+    let screen = Canvas::screen(client.right, client.bottom);
+    let mut reference = Canvas::screen(s.c.w, s.c.h);
+    for page in [5, 11] {
+        s.app.go(page);
+        s.app.menu = Some(4);
+        s.render_frame(frame, client);
+        unsafe {
+            paint::present(screen.dc, s.c.dc, client, frame, client);
+        }
+        for i in [1, 2, 3, 4, 5, 6, 0] {
+            hover_step(
+                &mut s,
+                &screen,
+                &mut reference,
+                frame,
+                (303, 185 + 37 * i),
+                false,
+            );
+        }
+        hover_step(&mut s, &screen, &mut reference, frame, (72, 160), false);
+        assert_eq!(s.app.menu, Some(0));
+    }
 }
