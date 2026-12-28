@@ -1,0 +1,58 @@
+name: Pulso Windows
+on:
+  push:
+    branches: [main]
+    paths: ['native/**', '.github/workflows/windows.yml']
+  pull_request:
+    paths: ['native/**', '.github/workflows/windows.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compilar y probar la aplicación y el instalador de Windows
+        shell: pwsh
+        run: |
+          rustc -Vv
+          ./native/package.ps1
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.event.head_commit.message == 'Publicar Pulso v4.0.0'
+        with:
+          name: Pulso-Windows
+          path: native/target/entrega/*
+          if-no-files-found: error
+          retention-days: 2
+  publicar:
+    if: github.repository == 'Mrgamessurvivor/Pulso' && github.event_name == 'push' && github.event.head_commit.message == 'Publicar Pulso v4.0.0'
+    needs: compilar
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Pulso-Windows
+          path: entrega
+      - name: Publicar en GitHub y comprobar las descargas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd entrega && sha256sum --check SHA256SUMS.txt)
+          gh release create v4.0.0 entrega/Pulso-Setup.exe entrega/Pulso.exe entrega/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Pulso 4.0.0 · Estudio de bajo en Rust para Windows" --notes-file native/RELEASE.md --latest
+          gh release download v4.0.0 --dir "$RUNNER_TEMP/validar"
+          for f in Pulso-Setup.exe Pulso.exe SHA256SUMS.txt; do cmp "entrega/$f" "$RUNNER_TEMP/validar/$f"; done
+          (cd "$RUNNER_TEMP/validar" && sha256sum --check SHA256SUMS.txt)
+          gh release view v4.0.0 --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,assets:[.assets[]|{name,size,url,digest}]}'
+

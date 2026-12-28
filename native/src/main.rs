@@ -1,0 +1,384 @@
+#![windows_subsystem = "windows"]
+mod app;
+mod audio;
+mod data;
+mod draw;
+mod files;
+mod install;
+mod music;
+mod ui;
+mod visual;
+use app::App;
+use draw::*;
+use std::{
+    cell::RefCell,
+    ptr::{null, null_mut},
+    time::Instant,
+};
+use windows_sys::Win32::{
+    Foundation::*,
+    Graphics::Gdi::*,
+    Media::MM_MIM_DATA,
+    System::{LibraryLoader::GetModuleHandleW, Threading::CreateMutexW},
+    UI::{HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+};
+struct State {
+    app: App,
+    c: Canvas,
+    art: Art,
+    down: Option<Act>,
+    x: i32,
+    y: i32,
+}
+thread_local! {static STATE:RefCell<Option<State>>=const{RefCell::new(None)};}
+impl State {
+    fn hit(&self) -> Option<Act> {
+        self.c
+            .hits
+            .iter()
+            .rev()
+            .find(|b| b.has(self.c.cursor))
+            .map(|b| b.a)
+    }
+    fn track(&mut self, l: isize) {
+        self.c.cursor = (
+            ((l as i16 as i32) - self.x) * 1280 / self.c.w,
+            ((l >> 16) as i16 as i32 - self.y) * 800 / self.c.h,
+        )
+    }
+    fn act(&mut self, a: Act) {
+        self.app.act(a);
+        self.c.focus = if a.0 == "choose" {
+            self.c
+                .hits
+                .iter()
+                .position(|h| h.a.0 == "menu")
+                .unwrap_or(usize::MAX)
+        } else {
+            usize::MAX
+        };
+        self.c.hits.clear()
+    }
+    unsafe fn key(&mut self, code: u16) -> bool {
+        if let Some(i) = self.app.menu {
+            let next = match code {
+                VK_UP => app::wrap(i, -1, 7),
+                VK_DOWN => app::wrap(i, 1, 7),
+                VK_HOME => 0,
+                VK_END => 6,
+                VK_ESCAPE | VK_TAB => {
+                    self.act(("choose", 0));
+                    return true;
+                }
+                VK_RETURN | VK_SPACE => {
+                    self.act(("choose", i as i32));
+                    return true;
+                }
+                49..=54 => {
+                    self.act(("choose", code as i32 - 48));
+                    return true;
+                }
+                _ => return true,
+            };
+            self.app.menu = Some(next);
+            return true;
+        }
+        if self
+            .c
+            .hits
+            .get(self.c.focus)
+            .is_some_and(|h| h.a.0 == "menu")
+            && matches!(code, VK_SPACE | VK_DOWN | VK_UP)
+        {
+            self.act(("menu", 0));
+            return true;
+        }
+        if code == VK_ESCAPE {
+            self.act(("back", 0));
+            return true;
+        }
+        if let Some(t) = &mut self.app.journal {
+            if code == VK_BACK {
+                t.pop();
+            } else if code == VK_RETURN {
+                self.act(("commit", 0))
+            }
+            return true;
+        }
+        let n = self.c.hits.len();
+        if code == VK_TAB && n > 0 {
+            self.c.focus = if self.c.focus >= n {
+                0
+            } else {
+                app::wrap(
+                    self.c.focus,
+                    if GetKeyState(VK_SHIFT as i32) < 0 {
+                        -1
+                    } else {
+                        1
+                    },
+                    n,
+                )
+            };
+            return true;
+        }
+        if code == VK_RETURN && self.c.focus < n {
+            self.act(self.c.hits[self.c.focus].a);
+            return true;
+        }
+        if self.app.quiz.is_some() {
+            match code {
+                49..=52 => self.act(("ans", code as i32 - 49)),
+                97..=100 => self.act(("ans", code as i32 - 97)),
+                VK_RETURN => self.act(("next", 0)),
+                VK_SPACE => self.act(("replay", 0)),
+                _ => {}
+            }
+        } else if code == VK_SPACE && self.app.page == 10 {
+            self.app.tap()
+        } else if code == VK_SPACE {
+            self.act(("line", 0))
+        } else if code == VK_LEFT || code == VK_RIGHT {
+            let id = match self.app.page {
+                1 => "lesson",
+                2 => "school",
+                3 | 6 | 7 | 8 => "key",
+                5 => "piece",
+                9 => "ear",
+                10 => "rhythmkind",
+                _ => return false,
+            };
+            self.act((id, if code == VK_LEFT { -1 } else { 1 }))
+        } else {
+            return false;
+        }
+        true
+    }
+    unsafe fn msg(&mut self, h: HWND, m: u32, w: usize, l: isize) -> Option<isize> {
+        match m {
+            WM_PAINT => {
+                let mut ps = PAINTSTRUCT::default();
+                let dc = BeginPaint(h, &mut ps);
+                let mut r = RECT::default();
+                GetClientRect(h, &mut r);
+                let width = r.right.min(r.bottom * 8 / 5).clamp(16, 4096);
+                let height = width * 5 / 8;
+                self.x = (r.right - width) / 2;
+                self.y = (r.bottom - height) / 2;
+                if width != self.c.w {
+                    self.c = Canvas::new(width, height)
+                }
+                self.app.render(&mut self.c, &self.art);
+                if self.x != 0 || self.y != 0 {
+                    FillRect(dc, &r, GetStockObject(BLACK_BRUSH).cast());
+                }
+                BitBlt(dc, self.x, self.y, width, height, self.c.dc, 0, 0, SRCCOPY);
+                EndPaint(h, &ps);
+                return Some(0);
+            }
+            WM_ERASEBKGND => return Some(1),
+            WM_MOUSEMOVE => {
+                let old = self.hit();
+                self.track(l);
+                if self.hit() == old {
+                    return Some(0);
+                }
+                if let Some(("choose", v)) = self.hit() {
+                    if self.app.menu.is_some() && v >= 0 {
+                        self.app.menu = Some(v as usize)
+                    }
+                }
+            }
+            WM_SETCURSOR if l as u16 == HTCLIENT as u16 => {
+                SetCursor(LoadCursorW(
+                    null_mut(),
+                    if self.hit().is_some() {
+                        IDC_HAND
+                    } else {
+                        IDC_ARROW
+                    },
+                ));
+                return Some(1);
+            }
+            WM_LBUTTONDOWN => {
+                self.track(l);
+                self.down = self.hit();
+                self.c.press = true;
+                SetCapture(h);
+                if self.down == Some(("tap", 0)) {
+                    self.app.tap()
+                }
+            }
+            WM_LBUTTONUP => {
+                self.track(l);
+                self.c.press = false;
+                ReleaseCapture();
+                if let Some(a) = self.down.take() {
+                    if Some(a) == self.hit() && a.0 != "tap" {
+                        self.act(a)
+                    }
+                }
+            }
+            WM_KILLFOCUS => {
+                self.app.menu = None;
+                self.down = None;
+                self.c.press = false;
+            }
+            WM_KEYDOWN => {
+                if l & (1 << 30) != 0 && w != VK_BACK as usize {
+                    return Some(0);
+                }
+                if !self.key(w as u16) {
+                    return None;
+                }
+            }
+            WM_CHAR => {
+                if let Some(t) = &mut self.app.journal {
+                    if let Some(ch) = char::from_u32(w as u32).filter(|c| !c.is_control()) {
+                        if t.chars().count() < 255 {
+                            t.push(ch)
+                        }
+                    }
+                }
+            }
+            MM_MIM_DATA => self.app.cc(l as usize),
+            WM_TIMER => {
+                if !self.app.tick() || IsIconic(h) != 0 {
+                    return Some(0);
+                }
+            }
+            WM_CLOSE => {
+                if self.app.mic.is_some() || self.app.takes.iter().any(|t| !t.is_empty()) {
+                    if !files::confirm(h,"Las tomas A y B están en memoria. ¿Cerrar Pulso? Guarda en WAV lo que quieras conservar antes de salir."){return Some(0)}
+                }
+                self.app.persist();
+                self.app.stop();
+                self.app.halt_mic();
+                DestroyWindow(h);
+                return Some(0);
+            }
+            _ => return None,
+        }
+        InvalidateRect(h, null(), 0);
+        Some(0)
+    }
+}
+unsafe extern "system" fn window(h: HWND, m: u32, w: usize, l: isize) -> isize {
+    if m == WM_DESTROY {
+        PostQuitMessage(0);
+        return 0;
+    }
+    if m == WM_GETMINMAXINFO {
+        let q = &mut *(l as *mut MINMAXINFO);
+        q.ptMinTrackSize = POINT { x: 916, y: 608 };
+        return 0;
+    }
+    let r = STATE.with(|s| s.try_borrow_mut().ok()?.as_mut()?.msg(h, m, w, l));
+    r.unwrap_or_else(|| DefWindowProcW(h, m, w, l))
+}
+fn main() {
+    unsafe {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        if install::dispatch() {
+            return;
+        }
+        if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--self-test")) {
+            let art = Art::new();
+            let mut c = Canvas::new(1024, 640);
+            let mut app = App::new(data::fresh());
+            app.readonly = true;
+            for page in [0, 3, 5, 6, 7, 14] {
+                app.go(page);
+                app.render(&mut c, &art);
+                assert!(c.hits.len() > 15 && c.pixels().len() == 1024 * 640 * 4)
+            }
+            return;
+        }
+        let class = wide("Pulso.Native.4");
+        let title = wide("Pulso  ·  Bajo y armonía jazz");
+        let guard = CreateMutexW(null(), 0, class.as_ptr());
+        if !guard.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
+            let h = FindWindowW(class.as_ptr(), null());
+            if !h.is_null() {
+                ShowWindow(h, SW_RESTORE);
+                SetForegroundWindow(h);
+            }
+            return;
+        }
+        let inst = GetModuleHandleW(null());
+        let wc = WNDCLASSW {
+            lpfnWndProc: Some(window),
+            hInstance: inst,
+            lpszClassName: class.as_ptr(),
+            hIcon: LoadIconW(inst, 1usize as *const u16),
+            hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+            style: CS_HREDRAW | CS_VREDRAW,
+            ..Default::default()
+        };
+        RegisterClassW(&wc);
+        let mut area = RECT::default();
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut area as *mut RECT).cast(), 0);
+        let sw = area.right - area.left;
+        let sh = area.bottom - area.top;
+        let width = ((sw - 74).min((sh - 102) * 8 / 5)).clamp(880, 1648);
+        let mut r = RECT {
+            left: 0,
+            top: 0,
+            right: width,
+            bottom: width * 5 / 8,
+        };
+        AdjustWindowRect(&mut r, WS_OVERLAPPEDWINDOW, 0);
+        let (w, y) = (r.right - r.left, r.bottom - r.top);
+        let h = CreateWindowExW(
+            0,
+            class.as_ptr(),
+            title.as_ptr(),
+            WS_OVERLAPPEDWINDOW,
+            area.left + (sw - w) / 2,
+            area.top + ((sh - y) / 2).max(0),
+            w,
+            y,
+            null_mut(),
+            null_mut(),
+            inst,
+            null(),
+        );
+        if h.is_null() {
+            return;
+        }
+        let existing = data::home().exists();
+        let p = files::bounded(&data::home(), 12_000_000)
+            .ok()
+            .and_then(|s| data::read(std::str::from_utf8(&s).ok()?));
+        let readonly = existing && p.is_none();
+        let mut app = App::new(p.unwrap_or_else(data::fresh));
+        app.readonly = readonly;
+        app.window = h;
+        let art = Art::new();
+        app.entry = Instant::now();
+        STATE.with(|s| {
+            s.replace(Some(State {
+                app,
+                c: Canvas::new(width, width * 5 / 8),
+                art,
+                down: None,
+                x: 0,
+                y: 0,
+            }))
+        });
+        SetTimer(h, 1, 24, None);
+        ShowWindow(h, SW_SHOW);
+        UpdateWindow(h);
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        STATE.with(|s| s.replace(None));
+        if !guard.is_null() {
+            CloseHandle(guard);
+        }
+    }
+}
+#[cfg(test)]
+mod tests;

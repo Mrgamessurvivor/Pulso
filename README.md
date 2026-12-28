@@ -1,6 +1,20 @@
-# Pulso 3 · Bajo y armonía jazz
+# Pulso 4 · Bajo y armonía jazz
 
-**[Descargar la última versión](https://github.com/Mrgamessurvivor/Pulso/releases/latest)** · [Guía de armaduras](ARMADURAS.md) · [Novedades](RELEASE.md)
+**[Instalar Pulso en Windows x64](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.0/Pulso-Setup.exe)** · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.0/Pulso.exe) · [Releases](https://github.com/Mrgamessurvivor/Pulso/releases) · [Guía y código Rust](native/README.md)
+
+Aprende a leer en clave de Fa, reconoce armaduras y practica armonía jazz con el bajo. La edición nativa incluye 24 lecciones, 240 prácticas, un diapasón interactivo, entrenamiento de oído, metrónomo y acompañamiento. Funciona sin conexión.
+
+Empieza en **Partituras → Cambiar ejercicio → La y Re · Primer cambio**. Si ya usas la edición web, exporta tu progreso JSON e impórtalo desde **Ajustes** en Windows.
+
+![Cambiar de ejercicio en Pulso 4](native/docs/ejercicios.png)
+
+[Qué incluye la versión 4](native/RELEASE.md) · [Diseño y movimiento](native/MOVIMIENTO.md) · [Guía de armaduras](ARMADURAS.md)
+
+---
+
+# Pulso 3 · Edición web anterior
+
+**[Descargar Pulso 3](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v3.0.0)** · [Guía de armaduras](ARMADURAS.md) · [Novedades](RELEASE.md)
 
 Pulso reúne práctica de bajo eléctrico, lectura en clave de Fa, entrenamiento auditivo y armonía jazz en español. El archivo **Pulso.html** contiene la interfaz, la ilustración y la síntesis de sonido. Funciona sin conexión. No tienes que instalar paquetes para estudiar.
 

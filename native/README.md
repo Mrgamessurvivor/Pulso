@@ -1,0 +1,37 @@
+# Pulso 4 · Windows x64
+
+[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.0/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.0/Pulso.exe) · [Primera práctica](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
+
+Elige **Pulso-Setup.exe** para instalar en tu cuenta de Windows. La carpeta de instalación es `%LOCALAPPDATA%\Programs\Pulso`. Puedes desinstalar desde Aplicaciones instaladas. La aplicación, el instalador y el desinstalador son nativos. Están destinados a Windows 10 y 11 de 64 bits en procesadores x64. El instalador permite añadir un acceso directo al escritorio.
+
+![Selector de ejercicios de Pulso con seis frases para practicar](docs/ejercicios.png)
+
+## Cómo estudiar
+
+- **Mi ruta** empieza con las cuerdas al aire. En **Ajustes** puedes elegir cuatro, cinco o seis cuerdas. En **Academia** marca lo que comprendiste, oíste, leíste y tocaste. Regresa otro día para comprobar si todavía lo recuerdas.
+- **Partituras** incluye La y Re, alternancia de cuerdas, escala de Do, ii–V–I en Do y en Fa, cortes y silencios. Abre **Cambiar ejercicio** con el ratón o Tab y Enter. Elige con ↑ y ↓ y confirma con Enter. Esc cierra el menú. Las teclas del 1 al 6 también eligen una frase con el menú abierto.
+- **Armaduras** conecta cada tonalidad y su relativa. En Do mayor, Re dórico y Mi frigio comparten las notas de Do. Busca esas escalas con **Por familia** y compara su sonido. Con **Misma tónica** se mantiene la raíz para comparar intervalos.
+- **Entrenar** combina preguntas de identificación, construcción, grados y oído. Comienza sin límite. Prueba luego una exposición de 1 segundo. Mira la mediana de los aciertos y la precisión antes de intentar 500 ms. La exposición visual y el plazo para responder son independientes.
+- **Diapasón** permite escuchar una posición, explorar hasta el traste 24 y guardar una guía animada. **Armonía** muestra tríadas y séptimas. En **Banda de jazz** cambia el tono, el estilo y la mezcla o crea una progresión.
+- **Ritmo** mide los toques con Espacio. **Oído musical** proporciona siete familias de preguntas. En las rondas, 1 a 4 responde, Enter avanza y Espacio repite el audio disponible.
+- **Toca y escucha** usa el dispositivo elegido solo tras activar el afinador, grabar o confirmar la calibración. Pulsa La al aire ocho veces después de los cuatro clics de calibración. Graba una frase por toma, con auriculares, y pulsa Detener. Guarda en WAV antes de salir. El límite de grabación es de unos 95 segundos.
+- **Pedalera** procesa la síntesis de Pulso con compresión, chorus y eco. Conecta un controlador MIDI que envíe CC y asigna reproducir, metrónomo y detener. La entrada del instrumento sirve para afinación, captura y análisis de una voz.
+
+## Progreso y formatos
+
+El perfil está en `%LOCALAPPDATA%\Pulso\estudio.json`. Las dos ediciones de Windows usan el mismo perfil. Para migrar desde el navegador, exporta un JSON desde la copia habitual de Pulso 3 y elige **Ajustes → Importar progreso**. Pulso 4 conserva los campos anteriores y respalda el perfil local antes de reemplazarlo. Los resúmenes de rendimiento de PC empiezan con las nuevas rondas. Conserva tu archivo de origen para consultar los informes de la edición web.
+
+Las tomas permanecen en memoria hasta exportarlas. El detector compara ataques y alturas, con estimaciones sujetas a ruido y latencia. Utiliza una señal limpia y toca una sola nota por vez. El importador está pensado para líneas sencillas de bajo en MIDI o MusicXML sin comprimir, con un compás estable, sin voces superpuestas, hasta 256 pulsos de negra y alturas MIDI de 23 a 62. Se simplifica la escritura enarmónica. El metrónomo toma la negra como unidad.
+
+## Compilación
+
+Con Rust estable para MSVC x64, Visual Studio Build Tools para C++ y Windows SDK, ejecuta desde este directorio en PowerShell.
+
+```powershell
+cargo run --locked
+.\package.ps1
+```
+
+El script ejecuta las pruebas, compila primero la aplicación y luego el instalador con el binario integrado. En una carpeta temporal comprueba la apertura y cancelación del asistente, la instalación y actualización de archivos, un acceso directo y el arranque del binario extraído en modo de prueba. Evita modificar el registro durante esa prueba. Deja ambos ejecutables y sus sumas SHA-256 en `target/entrega` o bajo el directorio indicado por `CARGO_TARGET_DIR`.
+
+Para verificar la descarga, compara la salida de `Get-FileHash .\Pulso-Setup.exe -Algorithm SHA256` con el valor del archivo SHA256SUMS.txt del mismo release. Los ejecutables no llevan firma digital.
