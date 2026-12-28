@@ -31,8 +31,6 @@ struct State {
     art: Art,
     down: Option<Act>,
     tracking: bool,
-    x: i32,
-    y: i32,
 }
 thread_local! {static STATE:RefCell<Option<State>>=const{RefCell::new(None)};}
 impl State {
@@ -43,11 +41,7 @@ impl State {
         self.target(self.c.cursor).map(|b| b.a)
     }
     fn point(&self, x: i32, y: i32) -> (i32, i32) {
-        let (x, y) = (x - self.x, y - self.y);
-        if x < 0 || y < 0 || x >= self.c.w || y >= self.c.h {
-            return (-1, -1);
-        }
-        (x * 1280 / self.c.w, y * SCREEN_H / self.c.h)
+        paint::Layout::new(self.c.w, self.c.h).logical(x, y)
     }
     fn track(&mut self, l: isize) {
         self.c.cursor = self.point(l as i16 as i32, (l >> 16) as i16 as i32)
@@ -80,10 +74,10 @@ impl State {
     }
     unsafe fn repaint_hover(&mut self, h: HWND, old: Option<Hit>) {
         let frame = RECT {
-            left: self.x,
-            top: self.y,
-            right: self.x + self.c.w,
-            bottom: self.y + self.c.h,
+            left: 0,
+            top: 0,
+            right: self.c.w,
+            bottom: self.c.h,
         };
         for hit in self.hover_damage(old).into_iter().flatten() {
             InvalidateRect(h, &paint::damage(frame, hit), 0);
@@ -92,18 +86,20 @@ impl State {
     fn render_frame(&mut self, frame: RECT, dirty: RECT) {
         let width = frame.right - frame.left;
         let height = frame.bottom - frame.top;
-        let moved = self.x != frame.left || self.y != frame.top;
-        self.x = frame.left;
-        self.y = frame.top;
         if width != self.c.w || height != self.c.h {
             let mut next = Canvas::screen(width, height);
             next.focus = self.c.focus;
             next.press = self.c.press;
+            if self.tracking && !self.app.window.is_null() {
+                unsafe {
+                    let mut p = POINT::default();
+                    if GetCursorPos(&mut p) != 0 && ScreenToClient(self.app.window, &mut p) != 0 {
+                        next.cursor = paint::Layout::new(width, height).logical(p.x, p.y);
+                    }
+                }
+            }
             self.c = next;
-        } else if !moved
-            && paint::nav_only(frame, dirty)
-            && self.app.refresh_navigation(&mut self.c)
-        {
+        } else if paint::nav_only(frame, dirty) && self.app.refresh_navigation(&mut self.c) {
             return;
         }
         self.app.render(&mut self.c, &self.art);
@@ -245,9 +241,8 @@ impl State {
                     && ps.rcPaint.right > ps.rcPaint.left
                     && ps.rcPaint.bottom > ps.rcPaint.top
                 {
-                    let frame = paint::viewport(client);
-                    self.render_frame(frame, ps.rcPaint);
-                    paint::present(dc, self.c.dc, client, frame, ps.rcPaint);
+                    self.render_frame(client, ps.rcPaint);
+                    paint::present(dc, self.c.dc, ps.rcPaint);
                 }
                 EndPaint(h, &ps);
                 return Some(0);
@@ -400,9 +395,25 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: usize, l: isize) -> isize {
         PostQuitMessage(0);
         return 0;
     }
+    if m == WM_DPICHANGED && l != 0 {
+        let suggested = *(l as *const RECT);
+        SetWindowPos(
+            h,
+            null_mut(),
+            suggested.left,
+            suggested.top,
+            suggested.right - suggested.left,
+            suggested.bottom - suggested.top,
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+        return 0;
+    }
     if m == WM_GETMINMAXINFO {
         let q = &mut *(l as *mut MINMAXINFO);
-        q.ptMinTrackSize = POINT { x: 916, y: 608 };
+        q.ptMinTrackSize = POINT {
+            x: 840.min(GetSystemMetrics(SM_CXSCREEN)),
+            y: 560.min(GetSystemMetrics(SM_CYSCREEN)),
+        };
         return 0;
     }
     let r = STATE.with(|s| s.try_borrow_mut().ok()?.as_mut()?.msg(h, m, w, l));
@@ -455,15 +466,8 @@ fn main() {
         SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut area as *mut RECT).cast(), 0);
         let sw = area.right - area.left;
         let sh = area.bottom - area.top;
-        let width = ((sw - 74).min((sh - 102) * 1280 / SCREEN_H)).clamp(880, 1648);
-        let mut r = RECT {
-            left: 0,
-            top: 0,
-            right: width,
-            bottom: width * SCREEN_H / 1280,
-        };
-        AdjustWindowRect(&mut r, WS_OVERLAPPEDWINDOW, 0);
-        let (w, y) = (r.right - r.left, r.bottom - r.top);
+        let w = (sw * 86 / 100).max(840).min(sw);
+        let y = (sh * 90 / 100).max(560).min(sh);
         let h = CreateWindowExW(
             0,
             class.as_ptr(),
@@ -494,16 +498,14 @@ fn main() {
         STATE.with(|s| {
             s.replace(Some(State {
                 app,
-                c: Canvas::screen(width, width * SCREEN_H / 1280),
+                c: Canvas::screen(1280, SCREEN_H),
                 art,
                 down: None,
                 tracking: false,
-                x: 0,
-                y: 0,
             }))
         });
         SetTimer(h, 1, 24, None);
-        ShowWindow(h, SW_SHOW);
+        ShowWindow(h, SW_SHOWMAXIMIZED);
         UpdateWindow(h);
         update::notify_success();
         let mut msg = MSG::default();

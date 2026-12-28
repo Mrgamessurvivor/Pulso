@@ -103,6 +103,10 @@ pub struct Canvas {
     pub w: i32,
     pub h: i32,
     s: f32,
+    sy: f32,
+    ox: f32,
+    oy: f32,
+    local: bool,
     fonts: Vec<(i32, i32, HFONT)>,
     pub hits: Vec<Hit>,
     pub cursor: (i32, i32),
@@ -147,6 +151,10 @@ impl Canvas {
                 w,
                 h,
                 s,
+                sy: h as f32 / units as f32,
+                ox: 0.,
+                oy: 0.,
+                local: false,
                 fonts: vec![],
                 hits: vec![],
                 cursor: (-1, -1),
@@ -155,6 +163,48 @@ impl Canvas {
                 reveal: 1.,
             }
         }
+    }
+    pub fn sidebar(&mut self, side: bool) {
+        let layout = crate::paint::Layout::new(self.w, self.h);
+        self.transform(
+            layout.sx(side),
+            self.h as f32 / self.units as f32,
+            layout.origin(side),
+            0.,
+        );
+    }
+    fn transform(&mut self, s: f32, sy: f32, ox: f32, oy: f32) {
+        self.s = s;
+        self.sy = sy;
+        self.ox = ox;
+        self.oy = oy;
+        unsafe {
+            GdipResetWorldTransform(self.g);
+            GdipScaleWorldTransform(self.g, s, sy, MatrixOrderAppend);
+            GdipTranslateWorldTransform(self.g, ox, oy, MatrixOrderAppend);
+        }
+    }
+    /// Fit a musical symbol or diagram around its anchor without stretching it.
+    pub fn fit(&mut self, x: i32, y: i32, render: impl FnOnce(&mut Self)) {
+        let (sx, sy, ox, oy, local) = (self.s, self.sy, self.ox, self.oy, self.local);
+        let u = sx.min(sy);
+        self.transform(u, u, ox + x as f32 * (sx - u), oy + y as f32 * (sy - u));
+        self.local = true;
+        render(self);
+        self.local = local;
+        self.transform(sx, sy, ox, oy);
+    }
+    /// Maintain line spacing, clef and note positions as a unit on tall windows.
+    pub fn notation(&mut self, x: i32, y: i32, w: i32, h: i32, draw: impl FnOnce(&mut Self)) {
+        if self.sy > self.s {
+            self.rect(x, y, w, h, 14, PAPER);
+            self.fit(x + w / 2, y + h / 2, draw);
+        } else {
+            draw(self);
+        }
+    }
+    pub fn portrait(&self) -> bool {
+        self.w * 5 < self.h * 6
     }
     pub fn pixels(&self) -> &[u8] {
         unsafe {
@@ -176,13 +226,18 @@ impl Canvas {
             if d <= 1 {
                 GdipAddPathRectangleI(p, x, y, w, h);
             } else {
+                let diameter = (d as f32 * self.s.min(self.sy))
+                    .min(w as f32 * self.s)
+                    .min(h as f32 * self.sy);
+                let dx = (diameter / self.s).round() as i32;
+                let dy = (diameter / self.sy).round() as i32;
                 for (i, j, a) in [
                     (x, y, 180.),
-                    (x + w - d, y, 270.),
-                    (x + w - d, y + h - d, 0.),
-                    (x, y + h - d, 90.),
+                    (x + w - dx, y, 270.),
+                    (x + w - dx, y + h - dy, 0.),
+                    (x, y + h - dy, 90.),
                 ] {
-                    GdipAddPathArcI(p, i, j, d, d, a, 90.);
+                    GdipAddPathArcI(p, i, j, dx.max(1), dy.max(1), a, 90.);
                 }
                 GdipClosePathFigure(p);
             }
@@ -206,7 +261,21 @@ impl Canvas {
         unsafe {
             let mut b = null_mut();
             GdipCreateSolidFill(c | 0xff000000, &mut b);
-            GdipFillEllipseI(self.g, b.cast(), x - w / 2, y - h / 2, w, h);
+            if w == h && !self.local {
+                let size = w as f32 * self.s.min(self.sy);
+                let rx = size / self.s;
+                let ry = size / self.sy;
+                GdipFillEllipse(
+                    self.g,
+                    b.cast(),
+                    x as f32 - rx / 2.,
+                    y as f32 - ry / 2.,
+                    rx,
+                    ry,
+                );
+            } else {
+                GdipFillEllipseI(self.g, b.cast(), x - w / 2, y - h / 2, w, h);
+            }
             GdipDeleteBrush(b.cast());
         }
     }
@@ -222,13 +291,17 @@ impl Canvas {
         unsafe {
             let p = self.path(x, y, w, h, r);
             GdipSetClipPath(self.g, p, CombineModeReplace);
+            // Anchor the illustration at the right, leaving space for the text.
+            let image_w = ((h as f32 * self.sy * 1.5 / self.s).round() as i32).clamp(1, w * 5 / 4);
+            let image_h = ((image_w as f32 * self.s / (1.5 * self.sy)).round() as i32).clamp(1, h);
+            let image_x = x + w - image_w;
             GdipDrawImageRectRectI(
                 self.g,
                 art.img,
-                x,
-                y,
-                w,
-                h,
+                image_x,
+                y + h - image_h,
+                image_w,
+                image_h,
                 0,
                 0,
                 1536,
@@ -271,15 +344,26 @@ impl Canvas {
     ) -> i32 {
         let mut v = wide(txt);
         let s = self.s;
-        let sy = self.h as f32 / self.units as f32;
+        let sy = self.sy;
+        let scale = if flags & DT_WORDBREAK != 0 && sy > s {
+            (s * 1.14).min(sy)
+        } else {
+            s.min(sy * 1.04)
+        };
+        let flags = if sy > s * 1.18 && flags & DT_SINGLELINE != 0 {
+            flags | DT_VCENTER
+        } else {
+            flags
+        };
+        let px = (sz as f32 * scale).round().max(1.) as i32;
         let mut rc = RECT {
-            left: (x as f32 * s).round() as i32,
-            top: (y as f32 * sy).round() as i32,
-            right: ((x + w) as f32 * s).round() as i32,
-            bottom: ((y + h) as f32 * sy).round() as i32,
+            left: (self.ox + x as f32 * s).round() as i32,
+            top: (self.oy + y as f32 * sy).round() as i32,
+            right: (self.ox + (x + w) as f32 * s).round() as i32,
+            bottom: (self.oy + (y + h) as f32 * sy).round() as i32,
         };
         unsafe {
-            let f = if let Some(a) = self.fonts.iter().find(|a| a.0 == sz && a.1 == weight) {
+            let f = if let Some(a) = self.fonts.iter().find(|a| a.0 == px && a.1 == weight) {
                 a.2
             } else {
                 let name = match weight {
@@ -288,7 +372,7 @@ impl Canvas {
                     _ => "Segoe UI",
                 };
                 let f = CreateFontW(
-                    -((sz as f32 * s).round() as i32),
+                    -px,
                     0,
                     0,
                     0,
@@ -303,7 +387,7 @@ impl Canvas {
                     0,
                     wide(name).as_ptr(),
                 );
-                self.fonts.push((sz, weight, f));
+                self.fonts.push((px, weight, f));
                 f
             };
             let old = SelectObject(self.dc, f);
@@ -384,7 +468,26 @@ impl Canvas {
         );
     }
     pub fn hit(&mut self, x: i32, y: i32, w: i32, h: i32, a: Act) -> bool {
-        let k = Hit { x, y, w, h, a };
+        let k = if self.local {
+            let layout = crate::paint::Layout::new(self.w, self.h);
+            let convert = |x: i32, y: i32| {
+                layout.logical(
+                    (self.ox + x as f32 * self.s).round() as i32,
+                    (self.oy + y as f32 * self.sy).round() as i32,
+                )
+            };
+            let (x0, y0) = convert(x, y);
+            let (x1, y1) = convert(x + w, y + h);
+            Hit {
+                x: x0,
+                y: y0,
+                w: x1 - x0,
+                h: y1 - y0,
+                a,
+            }
+        } else {
+            Hit { x, y, w, h, a }
+        };
         let b = k.has(self.cursor) || self.hits.len() == self.focus;
         self.hits.push(k);
         b
@@ -414,8 +517,12 @@ impl Canvas {
         self.center(x + 35, y, w - 70, 42, name, 16, FG);
         self.btn(x + w - 36, y, 36, 42, "›", (key, 1), SUB);
     }
-    pub fn finish(&self) {
-        if let Some(k) = self.hits.get(self.focus) {
+    pub fn finish(&mut self) {
+        if let Some(k) = self.hits.get(self.focus).copied() {
+            let side = k.x < 221;
+            if side {
+                self.sidebar(true);
+            }
             self.line(
                 k.x + 4,
                 k.y + k.h + 2,
@@ -423,7 +530,10 @@ impl Canvas {
                 k.y + k.h + 2,
                 2.,
                 ICE,
-            )
+            );
+            if side {
+                self.sidebar(false);
+            }
         }
     }
 }

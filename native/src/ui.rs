@@ -71,8 +71,10 @@ impl App {
         {
             return false;
         }
+        d.sidebar(true);
         d.rect(4, 84, 213, 677, 0, SIDE);
         self.navigation(d, true);
+        d.sidebar(false);
         true
     }
     pub fn render(&self, d: &mut Canvas, art: &Art) {
@@ -89,12 +91,15 @@ impl App {
         let page = self.page;
         let k = self.idx[page];
         let a = self.major();
-        d.rect(0, 0, 221, 800, 0, SIDE);
-        d.rect(220, 0, 1, 800, 0, EDGE);
-        d.rect(24, 24, 40, 40, 12, GREEN);
-        for (i, n) in [3, 8, 13, 7, 3].iter().enumerate() {
-            d.rect(30 + i as i32 * 6, 44 - n, 4, n * 2, 2, INK)
-        }
+        d.sidebar(true);
+        d.rect(0, 0, 221, SCREEN_H, 0, SIDE);
+        d.rect(220, 0, 1, SCREEN_H, 0, EDGE);
+        d.fit(44, 44, |d| {
+            d.rect(24, 24, 40, 40, 12, GREEN);
+            for (i, n) in [3, 8, 13, 7, 3].iter().enumerate() {
+                d.rect(30 + i as i32 * 6, 44 - n, 4, n * 2, 2, INK)
+            }
+        });
         d.t(76, 18, 130, "Pulso", 31, FG, true);
         d.t(77, 55, 130, "BAJO   /   JAZZ", 11, DIM, true);
         self.navigation(d, false);
@@ -112,6 +117,7 @@ impl App {
             d.dot(32, 775, 8, 8, GREEN);
             d.t(45, 764, 158, "Estudio local", 14, DIM, false);
         }
+        d.sidebar(false);
         let held = self.play.is_some();
         d.t(
             257,
@@ -431,8 +437,6 @@ impl App {
                 INK,
             )
         }
-        d.rect(0, 799, 221, 41, 0, SIDE);
-        d.rect(220, 799, 1, 41, 0, EDGE);
         let linked = d.hit(632, 800, 237, 34, ("release", 0));
         d.center(
             221,
@@ -537,6 +541,27 @@ impl App {
         .into_iter()
         .enumerate()
         {
+            if d.portrait() {
+                let x = 257 + i as i32 % 2 * 500;
+                let y = 484 + i as i32 / 2 * 81;
+                let b = d.hit(x, y, 485, 72, act);
+                d.rect(
+                    x,
+                    y,
+                    485,
+                    72,
+                    14,
+                    if b { mix(PANEL, c, 0.09) } else { PANEL },
+                );
+                d.fit(x + 42, y + 36, |d| {
+                    d.rect(x + 21, y + 15, 42, 42, 12, mix(PANEL, c, 0.15));
+                    d.icon(x + 26, y + 20, ICON[ic], 20, c);
+                });
+                d.t(x + 83, y + 10, 330, name, 21, FG, true);
+                d.t(x + 83, y + 39, 350, sub, 16, DIM, false);
+                d.icon(x + 425, y + 22, '\u{e76c}', 14, DIM);
+                continue;
+            }
             let x = 257 + i as i32 * 250;
             let y = 491;
             let b = d.hit(x, y, 235, 145, act);
@@ -549,8 +574,10 @@ impl App {
                 17,
                 if b { mix(PANEL, c, 0.09) } else { PANEL },
             );
-            d.rect(x + 18, y + 16, 41, 41, 12, mix(PANEL, c, 0.15));
-            d.icon(x + 23, y + 21, ICON[ic], 20, c);
+            d.fit(x + 38, y + 36, |d| {
+                d.rect(x + 18, y + 16, 41, 41, 12, mix(PANEL, c, 0.15));
+                d.icon(x + 23, y + 21, ICON[ic], 20, c);
+            });
             d.icon(x + 186, y + 13, '\u{e76c}', 14, DIM);
             d.t(x + 19, y + 69, 204, name, 21, FG, true);
             d.t(x + 19, y + 104, 201, sub, 16, DIM, false)
@@ -713,69 +740,71 @@ impl App {
         d.btn(1024, 105, 218, 42, "Entrenar    →", ("go", 4), GREEN);
         d.card(257, 168, 415, 413);
         let (cx, cy) = (464, 367);
-        for i in 0..12 {
-            let f = if i > 6 {
-                i - 12
-            } else if i == 6 && self.f < 0 {
-                -6
-            } else {
-                i
-            };
-            let p = i as f32 * std::f32::consts::TAU / 12.;
-            let x = cx + (p.sin() * 154.) as i32;
-            let y = cy - (p.cos() * 150.) as i32;
-            let sel = (self.f - f) % 12 == 0;
-            let f = if sel { self.f } else { f };
-            let a = scale(f, &self.c.scales[0], false, self.abc());
-            if sel {
-                let size = (12. * spring(d.reveal.min(1.))) as i32;
-                d.dot(x, y, 59 + size, 54 + size, mix(PANEL, GREEN, 0.21))
-            }
-            let b = d.hit(x - 29, y - 26, 58, 52, ("fifth", f));
-            let c = if sel { INK } else { FG };
-            d.dot(
-                x,
-                y,
-                59,
-                54,
-                if sel {
-                    GREEN
-                } else if b {
-                    EDGE
+        d.fit(cx, cy, |d| {
+            for i in 0..12 {
+                let f = if i > 6 {
+                    i - 12
+                } else if i == 6 && self.f < 0 {
+                    -6
                 } else {
-                    SUB
-                },
-            );
-            d.center(x - 30, y - 23, 60, 25, &a[0].label, 18, c);
+                    i
+                };
+                let p = i as f32 * std::f32::consts::TAU / 12.;
+                let x = cx + (p.sin() * 154.) as i32;
+                let y = cy - (p.cos() * 150.) as i32;
+                let sel = (self.f - f) % 12 == 0;
+                let f = if sel { self.f } else { f };
+                let a = scale(f, &self.c.scales[0], false, self.abc());
+                if sel {
+                    let size = (12. * spring(d.reveal.min(1.))) as i32;
+                    d.dot(x, y, 59 + size, 54 + size, mix(PANEL, GREEN, 0.21))
+                }
+                let b = d.hit(x - 29, y - 26, 58, 52, ("fifth", f));
+                let c = if sel { INK } else { FG };
+                d.dot(
+                    x,
+                    y,
+                    59,
+                    54,
+                    if sel {
+                        GREEN
+                    } else if b {
+                        EDGE
+                    } else {
+                        SUB
+                    },
+                );
+                d.center(x - 30, y - 23, 60, 25, &a[0].label, 18, c);
+                d.center(
+                    x - 30,
+                    y,
+                    60,
+                    21,
+                    &a[5].label,
+                    13,
+                    if sel { INK } else { DIM },
+                );
+            }
             d.center(
-                x - 30,
-                y,
-                60,
-                21,
-                &a[5].label,
-                13,
-                if sel { INK } else { DIM },
+                354,
+                313,
+                220,
+                45,
+                format!("{} mayor", a[0].label),
+                27,
+                GREEN,
             );
-        }
-        d.center(
-            354,
-            313,
-            220,
-            45,
-            format!("{} mayor", a[0].label),
-            27,
-            GREEN,
-        );
-        d.center(
-            354,
-            362,
-            220,
-            28,
-            format!("{} menor", a[5].label),
-            20,
-            LILAC,
-        );
-        d.center(368, 405, 192, 29, tag(self.f), 18, DIM);
+            d.center(
+                354,
+                362,
+                220,
+                28,
+                format!("{} menor", a[5].label),
+                20,
+                LILAC,
+            );
+            d.center(368, 405, 192, 29, tag(self.f), 18, DIM);
+        });
         d.center(
             269,
             546,
@@ -1071,18 +1100,20 @@ impl App {
                     } else {
                         0
                     };
-                    d.dot(x + 1, y + 3, 47 + pulse, 40 + pulse, BG);
-                    d.dot(x, y, 47 + pulse, 40 + pulse, c);
-                    d.center(
-                        x - 24,
-                        y - 19,
-                        48,
-                        38,
-                        r.map(|a| a.label.clone())
-                            .unwrap_or_else(|| note(p, self.abc())),
-                        15,
-                        if c == SUB { FG } else { INK },
-                    )
+                    d.fit(x, y, |d| {
+                        d.dot(x + 1, y + 3, 47 + pulse, 40 + pulse, BG);
+                        d.dot(x, y, 47 + pulse, 40 + pulse, c);
+                        d.center(
+                            x - 24,
+                            y - 19,
+                            48,
+                            38,
+                            r.map(|a| a.label.clone())
+                                .unwrap_or_else(|| note(p, self.abc())),
+                            15,
+                            if c == SUB { FG } else { INK },
+                        );
+                    });
                 }
             }
         }
@@ -1522,16 +1553,18 @@ impl App {
             d.card(x, 175, 317, 248);
             d.t(x + 22, 196, 280, s, 21, c, true);
             d.dot(x + 266, 216, 12, 12, if self.fx[i] > 0 { c } else { EDGE });
-            d.dot(x + 156, 289, 88, 88, SUB);
-            let a = (self.fx[i] as f32 / 100. - 0.5) * 4.7;
-            d.line(
-                x + 156,
-                289,
-                x + 156 + (a.sin() * 36.) as i32,
-                289 - (a.cos() * 36.) as i32,
-                4.,
-                c,
-            );
+            d.fit(x + 156, 289, |d| {
+                d.dot(x + 156, 289, 88, 88, SUB);
+                let a = (self.fx[i] as f32 / 100. - 0.5) * 4.7;
+                d.line(
+                    x + 156,
+                    289,
+                    x + 156 + (a.sin() * 36.) as i32,
+                    289 - (a.cos() * 36.) as i32,
+                    4.,
+                    c,
+                );
+            });
             adjust(d, x + 23, 350, 269, self.fx[i], "fx", i as i32 + 1)
         }
         d.btn(257, 448, 196, 44, "Probar sonido", ("line", 0), GREEN);

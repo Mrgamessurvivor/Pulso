@@ -35,7 +35,7 @@ fn accidental(d: &Canvas, x: i32, y: i32, f: i32) {
         }
     }
 }
-fn paper(d: &Canvas, x: i32, y: i32, w: i32, h: i32, base: i32) {
+fn paper(d: &mut Canvas, x: i32, y: i32, w: i32, h: i32, base: i32) {
     d.rect(x, y, w, h, 14, PAPER);
     for i in 0..5 {
         d.line(
@@ -47,23 +47,27 @@ fn paper(d: &Canvas, x: i32, y: i32, w: i32, h: i32, base: i32) {
             0x4a4a47,
         )
     }
-    clef(d, x + 23, base - 42);
+    d.fit(x + 42, base - 28, |d| clef(d, x + 23, base - 42));
     d.line(x + w - 17, base, x + w - 17, base - 56, 2., INK)
 }
-pub fn signature(d: &Canvas, x: i32, y: i32, w: i32, h: i32, f: i32, t: f32) {
-    let base = y + h / 2 + 28;
-    paper(d, x, y, w, h, base);
-    let order = if f >= 0 {
-        [6, 3, 7, 4, 1, 5, 2]
-    } else {
-        [2, 5, 1, 4, 0, 3, -1]
-    };
-    for j in 0..f.unsigned_abs() as usize {
-        if t < j as f32 * 0.11 {
-            continue;
+pub fn signature(d: &mut Canvas, x: i32, y: i32, w: i32, h: i32, f: i32, t: f32) {
+    d.notation(x, y, w, h, |d| {
+        let base = y + h / 2 + 28;
+        paper(d, x, y, w, h, base);
+        let order = if f >= 0 {
+            [6, 3, 7, 4, 1, 5, 2]
+        } else {
+            [2, 5, 1, 4, 0, 3, -1]
+        };
+        for j in 0..f.unsigned_abs() as usize {
+            if t < j as f32 * 0.11 {
+                continue;
+            }
+            let u = x + 110 + j as i32 * 46;
+            let v = base - 7 * order[j];
+            d.fit(u, v, |d| accidental(d, u, v, f))
         }
-        accidental(d, x + 110 + j as i32 * 46, base - 7 * order[j], f)
-    }
+    });
 }
 fn step(m: i32) -> (i32, i32) {
     let p = m % 12;
@@ -84,128 +88,134 @@ pub fn staff(
     n: i32,
     mut start: usize,
 ) {
-    if selected != usize::MAX {
-        start = selected / 8 * 8
-    }
-    let mut base = y + (h - if hidden { 0 } else { 41 }) / 2 + 28;
-    let span = &l.notes[start.min(l.notes.len())..(start + 8).min(l.notes.len())];
-    if !hidden && h < 191 && span.iter().any(|&m| (1..=25).contains(&m)) {
-        base -= 13
-    }
-    if span.iter().any(|&m| m >= 56) && h < 190 {
-        base += 10
-    }
-    paper(d, x, y, w, h, base);
-    d.center(
-        x + 72,
-        base - 59,
-        27,
-        32,
-        if l.compound {
-            "6".into()
-        } else {
-            l.meter.to_string()
-        },
-        25,
-        INK,
-    );
-    d.center(
-        x + 72,
-        base - 31,
-        27,
-        31,
-        if l.compound { "8" } else { "4" },
-        25,
-        INK,
-    );
-    let space = (w - 124) / (l.notes.len().saturating_sub(start).clamp(1, 8) as i32);
-    let mut beat = 0f32;
-    let mut memory = [0; 40];
-    for (i, (&m, &len)) in l.notes.iter().zip(&l.dur).take(start + 8).enumerate() {
-        let bar = beat % l.meter as f32 == 0.;
-        beat += len;
-        if bar {
-            memory.fill(0)
+    d.notation(x, y, w, h, |d| {
+        if selected != usize::MAX {
+            start = selected / 8 * 8
         }
-        let (p, alter) = step(m);
-        let j = (p + 10).clamp(0, 39) as usize;
-        let sign = alter != memory[j];
-        if m != 0 {
-            memory[j] = alter
+        let mut base = y + (h - if hidden { 0 } else { 41 }) / 2 + 28;
+        let span = &l.notes[start.min(l.notes.len())..(start + 8).min(l.notes.len())];
+        if !hidden && h < 191 && span.iter().any(|&m| (1..=25).contains(&m)) {
+            base -= 13
         }
-        if i < start {
-            continue;
+        if span.iter().any(|&m| m >= 56) && h < 190 {
+            base += 10
         }
-        let u = x + 107 + space * (i - start) as i32 + space / 2;
-        let v = base - 7 * p;
-        let c = if i == selected { 0x00704a } else { INK };
-        if bar && i != start {
-            d.line(u - space / 2, base - 56, u - space / 2, base, 1.5, INK)
-        }
-        if i == selected {
-            d.rect(u - 23, y + 6, 46, 5, 2, 0x00815a)
-        }
-        if m == 0 {
-            let by = base - 28;
-            if len >= 2. {
-                d.rect(u - 7, by - if len == 2. { 6 } else { 14 }, 14, 6, 0, c)
-            } else if len < 1. {
-                d.dot(u - 4, by - 7, 7, 7, c);
-                d.line(u - 1, by - 6, u + 6, by - 8, 2., c);
-                d.line(u + 6, by - 8, u, by + 11, 2., c)
+        paper(d, x, y, w, h, base);
+        d.center(
+            x + 72,
+            base - 59,
+            27,
+            32,
+            if l.compound {
+                "6".into()
             } else {
-                for ((x1, y1), (x2, y2)) in [
-                    ((-3, -13), (4, -5)),
-                    ((4, -5), (-3, 1)),
-                    ((-3, 1), (4, 8)),
-                    ((4, 8), (-3, 6)),
-                    ((-3, 6), (-1, 13)),
-                ] {
-                    d.line(u + x1, by + y1, u + x2, by + y2, 3., c)
+                l.meter.to_string()
+            },
+            25,
+            INK,
+        );
+        d.center(
+            x + 72,
+            base - 31,
+            27,
+            31,
+            if l.compound { "8" } else { "4" },
+            25,
+            INK,
+        );
+        let space = (w - 124) / (l.notes.len().saturating_sub(start).clamp(1, 8) as i32);
+        let mut beat = 0f32;
+        let mut memory = [0; 40];
+        for (i, (&m, &len)) in l.notes.iter().zip(&l.dur).take(start + 8).enumerate() {
+            let bar = beat % l.meter as f32 == 0.;
+            beat += len;
+            if bar {
+                memory.fill(0)
+            }
+            let (p, alter) = step(m);
+            let j = (p + 10).clamp(0, 39) as usize;
+            let sign = alter != memory[j];
+            if m != 0 {
+                memory[j] = alter
+            }
+            if i < start {
+                continue;
+            }
+            let u = x + 107 + space * (i - start) as i32 + space / 2;
+            let v = base - 7 * p;
+            let c = if i == selected { 0x00704a } else { INK };
+            if bar && i != start {
+                d.line(u - space / 2, base - 56, u - space / 2, base, 1.5, INK)
+            }
+            if i == selected {
+                d.rect(u - 23, y + 6, 46, 5, 2, 0x00815a)
+            }
+            if m == 0 {
+                let by = base - 28;
+                d.fit(u, by, |d| {
+                    if len >= 2. {
+                        d.rect(u - 7, by - if len == 2. { 6 } else { 14 }, 14, 6, 0, c)
+                    } else if len < 1. {
+                        d.dot(u - 4, by - 7, 7, 7, c);
+                        d.line(u - 1, by - 6, u + 6, by - 8, 2., c);
+                        d.line(u + 6, by - 8, u, by + 11, 2., c)
+                    } else {
+                        for ((x1, y1), (x2, y2)) in [
+                            ((-3, -13), (4, -5)),
+                            ((4, -5), (-3, 1)),
+                            ((-3, 1), (4, 8)),
+                            ((4, 8), (-3, 6)),
+                            ((-3, 6), (-1, 13)),
+                        ] {
+                            d.line(u + x1, by + y1, u + x2, by + y2, 3., c)
+                        }
+                    }
+                });
+                continue;
+            }
+            d.fit(u, v, |d| {
+                for k in (-8..=18).step_by(2) {
+                    if (k <= -2 && k >= p) || (k >= 10 && k <= p) {
+                        d.line(u - 14, base - k * 7, u + 14, base - k * 7, 1.4, INK)
+                    }
+                }
+                if sign {
+                    accidental(d, u - 20, v, alter)
+                }
+                d.dot(u, v, 18, 13, c);
+                if len >= 2. {
+                    d.dot(u, v, 10, 6, PAPER)
+                }
+                if len < 4. {
+                    let dir = if p < 4 { 1 } else { -1 };
+                    let tail = u + dir * 8;
+                    let high = v - 37 * dir;
+                    d.line(tail, v, tail, high, 2., c);
+                    if len < 1. {
+                        d.line(tail, high, tail + 10, high + 11 * dir, 3., c);
+                        d.line(tail + 10, high + 11 * dir, tail + 9, high + 19 * dir, 2., c)
+                    }
+                }
+                if len == 1.5 || len == 3. {
+                    d.dot(u + 16, v - if p % 2 == 0 { 6 } else { 0 }, 5, 5, c)
+                }
+            });
+            if !hidden {
+                d.center(u - space / 2, y + h - 49, space, 23, note(m, abc), 17, c);
+                if tabs {
+                    d.center(
+                        u - space / 2,
+                        y + h - 27,
+                        space,
+                        18,
+                        position(m, n, abc),
+                        14,
+                        c,
+                    )
                 }
             }
-            continue;
         }
-        for k in (-8..=18).step_by(2) {
-            if (k <= -2 && k >= p) || (k >= 10 && k <= p) {
-                d.line(u - 14, base - k * 7, u + 14, base - k * 7, 1.4, INK)
-            }
-        }
-        if sign {
-            accidental(d, u - 20, v, alter)
-        }
-        d.dot(u, v, 18, 13, c);
-        if len >= 2. {
-            d.dot(u, v, 10, 6, PAPER)
-        }
-        if len < 4. {
-            let dir = if p < 4 { 1 } else { -1 };
-            let tail = u + dir * 8;
-            let high = v - 37 * dir;
-            d.line(tail, v, tail, high, 2., c);
-            if len < 1. {
-                d.line(tail, high, tail + 10, high + 11 * dir, 3., c);
-                d.line(tail + 10, high + 11 * dir, tail + 9, high + 19 * dir, 2., c)
-            }
-        }
-        if len == 1.5 || len == 3. {
-            d.dot(u + 16, v - if p % 2 == 0 { 6 } else { 0 }, 5, 5, c)
-        }
-        if !hidden {
-            d.center(u - space / 2, y + h - 49, space, 23, note(m, abc), 17, c);
-            if tabs {
-                d.center(
-                    u - space / 2,
-                    y + h - 27,
-                    space,
-                    18,
-                    position(m, n, abc),
-                    14,
-                    c,
-                )
-            }
-        }
-    }
+    });
 }
 // GIF89a, indexed global palette. Clear before the LZW code width grows.
 const PAL: [u32; 16] = [

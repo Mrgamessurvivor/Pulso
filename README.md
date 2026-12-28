@@ -9,7 +9,7 @@
 </blockquote>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.3"><img alt="Versión 4.0.3" src="https://img.shields.io/badge/versi%C3%B3n-v4.0.3-c4fa68?style=flat-square"></a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.4"><img alt="Versión 4.0.4" src="https://img.shields.io/badge/versi%C3%B3n-v4.0.4-c4fa68?style=flat-square"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml"><img alt="Compilación y pruebas de Windows" src="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/blob/main/LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-7eddbc?style=flat-square"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-6cbaef?style=flat-square">
@@ -25,8 +25,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.3/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
-  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.3/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.3/SHA256SUMS.txt">Verificar archivos</a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.4/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
+  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.4/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.4/SHA256SUMS.txt">Verificar archivos</a>
 </p>
 
 <p align="center">
@@ -36,7 +36,9 @@
 
 ## Actualizar desde Windows
 
-**Pulso 4.0.3** corrige el parpadeo al recorrer el menú lateral y el selector de ejercicios, también con la ventana maximizada.
+**Pulso 4.0.4** se abre maximizado y ajusta el espacio de práctica al tamaño de la ventana. Conserva la corrección del parpadeo de los menús.
+
+![Pulso en pantalla panorámica](native/docs/pantalla.png)
 
 Desde **Pulso 4.0.2**, un aviso indica si hay una versión estable nueva. En **Ajustes → Buscar actualizaciones**, selecciona **Actualizar y reiniciar**. Al volver a abrirse, Pulso confirma la versión instalada. Si usas una edición anterior, descarga el instalador una vez.
 
@@ -125,4 +127,4 @@ Se genera `build/Pulso.html` y su verificación `build/SHA256SUMS.txt`. También
 
 </details>
 
-<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.3">Pulso · v4.0.3</a></p>
+<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.4">Pulso · v4.0.4</a></p>

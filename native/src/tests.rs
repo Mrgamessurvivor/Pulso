@@ -158,8 +158,6 @@ fn selector() {
         art,
         down: None,
         tracking: false,
-        x: 0,
-        y: 0,
     };
     s.act(("menu", 0));
     unsafe {
@@ -201,37 +199,26 @@ fn scrolling() {
 }
 
 #[test]
-fn margins_never_paint_over_the_app() {
+fn layout_uses_all_client_pixels() {
     for (width, height) in [
         (1280, 840),
         (1223, 802),
         (1920, 1017),
         (1365, 768),
         (1001, 876),
+        (2560, 1368),
         (3840, 2160),
         (5119, 2879),
+        (840, 1100),
     ] {
-        let client = RECT {
-            left: 0,
-            top: 0,
-            right: width,
-            bottom: height,
-        };
-        let frame = paint::viewport(client);
-        let mut area = (frame.right - frame.left) * (frame.bottom - frame.top);
-        for r in paint::margins(client, frame) {
-            assert!(r.left >= 0 && r.top >= 0 && r.right <= width && r.bottom <= height);
-            assert!(
-                r.right <= frame.left
-                    || r.left >= frame.right
-                    || r.bottom <= frame.top
-                    || r.top >= frame.bottom
-            );
-            area += (r.right - r.left) * (r.bottom - r.top);
-        }
-        assert_eq!(area, width * height);
-        if width == 1223 {
-            assert_eq!(frame.right - frame.left, width);
+        let layout = paint::Layout::new(width, height);
+        assert_eq!(layout.x(1280), width);
+        assert_eq!(layout.logical(layout.side, 0), (221, 0));
+        assert_eq!(layout.logical(width, 0), (-1, -1));
+        assert_eq!(layout.logical(0, height), (-1, -1));
+        for x in 0..width {
+            let (u, _) = layout.logical(x, 0);
+            assert!(layout.x(u) <= x && layout.x(u + 1) >= x);
         }
     }
 }
@@ -248,8 +235,6 @@ fn hover_state(width: i32, height: i32) -> State {
         art,
         down: None,
         tracking: false,
-        x: 0,
-        y: 0,
     }
 }
 
@@ -266,12 +251,6 @@ fn hover_step(
     let old = s.target(s.c.cursor);
     s.c.cursor = point;
     let delta = s.hover_damage(old);
-    let client = RECT {
-        left: 0,
-        top: 0,
-        right: screen.w,
-        bottom: screen.h,
-    };
     for hit in delta.into_iter().flatten() {
         let dirty = paint::damage(frame, hit);
         assert!((dirty.right - dirty.left) * (dirty.bottom - dirty.top) < screen.w * screen.h / 16);
@@ -280,7 +259,7 @@ fn hover_step(
         }
         s.render_frame(frame, dirty);
         unsafe {
-            paint::present(screen.dc, s.c.dc, client, frame, dirty);
+            paint::present(screen.dc, s.c.dc, dirty);
         }
     }
     expected.cursor = point;
@@ -313,20 +292,27 @@ fn hover_step(
 
 #[test]
 fn sidebar_hover_matches_full_frame() {
-    for (width, height) in [(1280, 840), (1365, 768), (1001, 876), (1920, 1017)] {
+    for (width, height) in [
+        (1280, 840),
+        (1365, 768),
+        (1001, 876),
+        (1920, 1017),
+        (2560, 1368),
+        (900, 1160),
+    ] {
         let client = RECT {
             left: 0,
             top: 0,
             right: width,
             bottom: height,
         };
-        let frame = paint::viewport(client);
+        let frame = client;
         let mut s = hover_state(frame.right - frame.left, frame.bottom - frame.top);
         let screen = Canvas::screen(width, height);
         let mut reference = Canvas::screen(s.c.w, s.c.h);
         s.render_frame(frame, client);
         unsafe {
-            paint::present(screen.dc, s.c.dc, client, frame, client);
+            paint::present(screen.dc, s.c.dc, client);
         }
         let rows = s.c.hits[..app::PAGES.len()].to_vec();
         for h in rows {
@@ -354,7 +340,7 @@ fn selector_hover_matches_full_frame() {
         right: 1365,
         bottom: 768,
     };
-    let frame = paint::viewport(client);
+    let frame = client;
     let mut s = hover_state(frame.right - frame.left, frame.bottom - frame.top);
     let screen = Canvas::screen(client.right, client.bottom);
     let mut reference = Canvas::screen(s.c.w, s.c.h);
@@ -363,7 +349,7 @@ fn selector_hover_matches_full_frame() {
         s.app.menu = Some(4);
         s.render_frame(frame, client);
         unsafe {
-            paint::present(screen.dc, s.c.dc, client, frame, client);
+            paint::present(screen.dc, s.c.dc, client);
         }
         for i in [1, 2, 3, 4, 5, 6, 0] {
             hover_step(
@@ -377,5 +363,57 @@ fn selector_hover_matches_full_frame() {
         }
         hover_step(&mut s, &screen, &mut reference, frame, (72, 160), false);
         assert_eq!(s.app.menu, Some(0));
+    }
+}
+
+#[test]
+fn resize_and_click_each_page() {
+    let mut s = hover_state(1280, 840);
+    for (w, h) in [
+        (2560, 1368),
+        (1280, 840),
+        (900, 1100),
+        (1366, 681),
+        (840, 528),
+        (3440, 1350),
+    ] {
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: w,
+            bottom: h,
+        };
+        let map = paint::Layout::new(w, h);
+        for page in 0..16 {
+            s.app.go(page);
+            s.render_frame(client, client);
+            assert_eq!((s.c.w, s.c.h), (w, h));
+            for target in &s.c.hits {
+                let x = map.x(target.x + target.w / 2);
+                let y = (target.y + target.h / 2) * h / SCREEN_H;
+                let point = s.point(x, y);
+                assert!(target.has(point), "{w}x{h} page {page} {:?}", target.a);
+                if matches!(target.a.0, "fifth" | "release" | "menu") || target.x < 221 {
+                    assert_eq!(s.target(point).map(|b| b.a), Some(target.a));
+                }
+            }
+            if matches!(w, 2560 | 900 | 1366)
+                && matches!(page, 0 | 3 | 5 | 15)
+                && std::env::var_os("PULSO_QA").is_some()
+            {
+                render(&mut s.c, &s.app, &s.art, &format!("size{w}-{page}"));
+            }
+            if page == 3 {
+                let dots: Vec<_> = s.c.hits.iter().filter(|b| b.a.0 == "fifth").collect();
+                assert_eq!(dots.len(), 12);
+                let center = |i: usize| {
+                    let b = dots[i];
+                    (map.x(b.x + b.w / 2), (b.y + b.h / 2) * h / SCREEN_H)
+                };
+                let dx = center(3).0 - center(9).0;
+                let dy = center(6).1 - center(0).1;
+                assert!((dx - dy).abs() < dx / 15 + 4);
+            }
+        }
     }
 }

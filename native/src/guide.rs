@@ -311,7 +311,7 @@ impl App {
                 let x = 257 + (i % 2) as i32 * 505;
                 let y = 217 + (i / 2) as i32 * 283;
                 d.card(x, y, 479, 267);
-                symbol(d, x + 20, y + 19, i + 13, false);
+                d.fit(x + 46, y + 45, |d| symbol(d, x + 20, y + 19, i + 13, false));
                 d.t(x + 89, y + 29, 375, title, 22, FG, true);
                 d.para(x + 22, y + 84, 434, 119, body, 18, DIM);
                 d.btn(x + 22, y + 207, 236, 41, label, ("go", page), SUB);
@@ -349,7 +349,7 @@ impl App {
             if (i - from) % 7 != 0 {
                 d.rect(x + 5, y - 2, width - 14, 1, 0, EDGE)
             }
-            symbol(d, x + 8, y + 13, i, over);
+            d.fit(x + 34, y + 39, |d| symbol(d, x + 8, y + 13, i, over));
             d.t(
                 x + 74,
                 y + 12,

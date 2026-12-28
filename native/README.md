@@ -1,10 +1,14 @@
 # Pulso 4 · Windows x64
 
-[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.3/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.3/Pulso.exe) · [Primera práctica](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
+[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.4/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.4/Pulso.exe) · [Primera práctica](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
 
 Elige **Pulso-Setup.exe** para instalar en tu cuenta de Windows. La carpeta de instalación es `%LOCALAPPDATA%\Programs\Pulso`. Puedes desinstalar desde Aplicaciones instaladas. La aplicación, el instalador y el desinstalador son nativos. Están destinados a Windows 10 y 11 de 64 bits en procesadores x64. El instalador permite añadir un acceso directo al escritorio.
 
 ![Selector de ejercicios de Pulso con seis frases para practicar](docs/ejercicios.png)
+
+## Tamaño de la ventana
+
+Pulso se abre maximizado. Haz doble clic en la barra de título para alternar entre la pantalla maximizada y una ventana de tamaño ajustable. Al colocar Pulso y otra aplicación lado a lado, los accesos rápidos se reorganizan si la ventana queda estrecha. El escalado de la interfaz es independiente de la impresión y la exportación de ejercicios.
 
 ## Cómo estudiar
 
