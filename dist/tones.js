@@ -11,8 +11,7 @@ function toneChallenge(compact=false){
  ${compact?'<small>Selecciona un tono para abrir su ejercicio en Armonía.</small>':`<div class="actions">${btn('Registrar vuelta en '+keys[key],'logTone()','primary','check')}${btn('Tempo','metronome()','light','metro')}${P.tones[key]?.length?link('Deshacer última','undoTone()'):''}</div><small>Registro manual · Se guarda el tempo seleccionado. ${P.tones[key]?.length?'Última vuelta a '+P.tones[key].at(-1).bpm+' BPM.':''}</small>`}
  </section>`
 }
-function jumpTone(k){key=k;mode=0;size=4;selected=0;go('harmony');$('#cyclePanel').scrollIntoView({block:'start'})}
+function jumpTone(k){if(page==='combo'){changeKey(k,mode);return}key=k;mode=0;size=4;selected=0;go('harmony');$('#cyclePanel').scrollIntoView({block:'start'})}
 function updateTones(){let existing=$('#challenge');if(existing)existing.innerHTML=toneChallenge(false)}
 function logTone(){(P.tones[key]??=[]).push({bpm:P.bpm,day:dateKey()});save();updateTones();notify('Vuelta registrada · '+keys[key]+' mayor')}
 function undoTone(){P.tones[key]?.pop();save();updateTones()}
-

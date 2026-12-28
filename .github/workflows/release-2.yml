@@ -1,0 +1,35 @@
+name: Publicar Pulso 2.0.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-2.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    if: github.repository == 'Mrgamessurvivor/Pulso' && github.event.head_commit.message == 'Publicar Pulso v2.0.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Comprobar el curso y la copia portátil
+        run: |
+          node check.cjs
+          node build.cjs
+          node check-portable.cjs
+          echo '984253a40131fb3ba1d3493bc0beeb76683d39876ccd9ba002ab05925992ccf8  build/Pulso.html' | sha256sum --check
+          (cd build && sha256sum --check SHA256SUMS.txt)
+      - name: Publicar y verificar la entrega
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v2.0.0 build/Pulso.html build/SHA256SUMS.txt --target "$GITHUB_SHA" --title 'Pulso v2.0.0 · Práctica guiada y banda de jazz' --notes-file RELEASE.md --latest
+          gh release view v2.0.0 --json url,tagName,isDraft,isPrerelease,assets --jq '{url,tagName,isDraft,isPrerelease,assets:[.assets[]|{name,size,url}]}'
+          gh release download v2.0.0 --dir "$RUNNER_TEMP/entrega"
+          cmp build/Pulso.html "$RUNNER_TEMP/entrega/Pulso.html"
+          cmp build/SHA256SUMS.txt "$RUNNER_TEMP/entrega/SHA256SUMS.txt"
+          (cd "$RUNNER_TEMP/entrega" && sha256sum --check SHA256SUMS.txt)

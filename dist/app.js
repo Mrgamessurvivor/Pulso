@@ -1,6 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s),mount=$('#view'),box=$('#dialog');
 const paths={
+ rhythm:'M3 13h3l3-9 5 16 3-10 2 3h2',combo:'M3 9v6m4-9v12m5-15v18m5-14v10m4-8v6',help:'M5 4h14v16H5zM9 9h6m-6 4h4',
  tuner:'M4 18a9 9 0 1 1 16 0M12 14l4-6M6 12h1m10 0h1M12 6v1M9 18h6',home:'M3 10L12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z',
  route:'M8 5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M8 5h9a4 4 0 1 1 0 8H7a3 3 0 1 0 0 6h9M21 19a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
  quiz:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M9.3 9a2.8 2.8 0 1 1 4.3 2.4c-1.6 1-1.6 1.4-1.6 2.5M12 17h.01',
@@ -21,7 +22,7 @@ const paths={
  headphones:'M3 15v-3a9 9 0 0 1 18 0v3M3 14h4v7H5a2 2 0 0 1-2-2zm18 0h-4v7h2a2 2 0 0 0 2-2z'
 };
 function ico(name,size=20){return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${['stop','play'].includes(name)?'currentColor':'none'}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8"><path d="${paths[name]}"/></svg>`}
-const labels={home:'Inicio',route:'Mi ruta',quiz:'Quizzes',progress:'Progreso',neck:'Diapasón',score:'Partituras',harmony:'Armonía',ear:'Oído musical',fx:'Pedalera',tuner:'Afinador',lesson:'Lección',metro:'Metrónomo'};
+const labels={home:'Inicio',rhythm:'Ritmo',combo:'Banda de jazz',help:'Guía y fuentes',route:'Mi ruta',quiz:'Quizzes',progress:'Progreso',neck:'Diapasón',score:'Partituras',harmony:'Armonía',ear:'Oído musical',fx:'Pedalera',tuner:'Afinador',lesson:'Lección',metro:'Metrónomo'};
 const btn=(s,act,c='',ic='',attr='')=>`<button class="btn ${c}" onclick="${act}" ${attr}>${ic?ico(ic,17):''}${s}</button>`;
 const iconBtn=(name,title,act,c='')=>`<button class="ico ${c}" aria-label="${title}" title="${title}" onclick="${act}">${ico(name)}</button>`;
 const link=(s,act)=>`<button class="link" onclick="${act}">${s}</button>`;
@@ -29,11 +30,14 @@ const sel=(a,v,act,title)=>`<select aria-label="${title}" onchange="${act}">${a.
 const chip=(s,state,act)=>`<button class="chip ${state?'on':''}" aria-pressed="${!!state}" onclick="${act}">${s}</button>`;
 const pad=n=>String(n).padStart(2,'0'),dateKey=(d=new Date())=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-');
 const escapeHTML=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const blank=()=>({strings:6,letters:false,volume:58,bpm:60,accent:'one',fx:[{on:false,v:45},{on:false,v:35},{on:false,v:25}],done:[],current:0,tones:{},seconds:{},mistakes:[],stats:{},journal:[],goal:15});
+const blank=()=>({strings:6,letters:false,volume:58,bpm:60,accent:'one',fx:[{on:false,v:45},{on:false,v:35},{on:false,v:25}],done:[],current:0,tones:{},study:{},taps:[],daily:{},seen:[],seconds:{},mistakes:[],stats:{},journal:[],goal:15});
 const storage='pulso.escuela.v1';
 let P=blank(),local=true;try{Object.assign(P,JSON.parse(localStorage.getItem(storage)||'{}'))}catch{local=false}
 let page='home',lid=P.current,toastID,nowQuiz=null,contextLesson=null;
-function save(){try{localStorage.setItem(storage,JSON.stringify(P));local=true}catch{if(local)notify('No hay almacenamiento disponible. Exporta tu progreso antes de cerrar.');local=false}}
+function save(){
+ try{localStorage.setItem(storage,JSON.stringify(P));local=true;return true}
+ catch{local=false;notify('No hay almacenamiento disponible. Exporta tu progreso antes de cerrar.');return false}
+}
 function notify(s){$('#toast').textContent=s;clearTimeout(toastID);toastID=setTimeout(()=>$('#toast').textContent='',3300)}
 const percent=()=>Math.round(P.done.length/24*100),track=n=>`<div class="track"><div style="width:${Math.min(100,n)}%"></div></div>`;
 const nextLesson=()=>P.done.includes(P.current)?course.findIndex((_,i)=>!P.done.includes(i)):P.current;
@@ -45,13 +49,13 @@ let lastCheck=Date.now();function timer(){
 }
 setInterval(timer,5000);window.addEventListener('pagehide',()=>{timer();silence()});
 document.addEventListener('pointerdown',()=>sessionMark=Date.now());
-document.addEventListener('keydown',e=>{sessionMark=Date.now();if(e.key==='Escape'){silence();menu(false);syncPedal()}if(!box.open&&nowQuiz&&/^[1-4]$/.test(e.key)&&!e.repeat)$('#opt'+(Number(e.key)-1))?.click()});
-function menu(show){document.body.classList.toggle('menu',show)}
+document.addEventListener('keydown',e=>{sessionMark=Date.now();if(e.key==='Escape'){silence();menu(false);syncPedal()}if(!box.open&&!document.body.classList.contains("menu")&&nowQuiz&&/^[1-4]$/.test(e.key)&&!e.repeat)$('#opt'+(Number(e.key)-1))?.click()});
+function menu(show){if(show)stopMic();document.body.classList.toggle('menu',show)}
 function drawHeader(){
  const nav=l=>`<nav>${l.map(k=>`<button class="navbtn ${(page==='lesson'?'route':page)===k?'active':''}" onclick="go('${k}')">${ico(k,21)}${labels[k]}</button>`).join('')}</nav>`;
  $('#rail').innerHTML=`<div class="rail-logo spread"><button class="brand" onclick="go('home')"><svg viewBox="0 0 42 42" aria-hidden="true"><path stroke="currentColor" stroke-width="4.6" stroke-linecap="round" d="M4 19v6m8-13v18m8-25v32m8-24v17m8-12v6"/></svg>Pulso</button>${iconBtn('close','Cerrar menú','menu(false)','mobile')}</div>
- <div class="group">Estudio</div>${nav(['home','route','quiz','progress'])}<div class="group b">Herramientas</div>${nav(['neck','score','harmony','ear','fx','tuner'])}
- <div class="spacer"></div><button class="user" onclick="settings()"><span class="avatar">EP</span><span class="grow">Enmanuel<small>Bajo de ${P.strings} cuerdas</small></span>${ico('gear',18)}</button>`;
+ <div class="group">Estudio</div>${nav(['home','route','quiz','progress'])}<div class="group b">Herramientas</div>${nav(['neck','score','rhythm','harmony','combo','ear','fx','tuner'])}
+ <div class="spacer"></div><button class="navbtn guideLink" onclick="go('help')">${ico('help',17)}Guía y fuentes</button><button class="user" onclick="settings()"><span class="avatar">EP</span><span class="grow">Enmanuel<small>Bajo de ${P.strings} cuerdas</small></span>${ico('gear',18)}</button>`;
  let day=new Date().toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});
  $('#bar').innerHTML=`${iconBtn('menu','Abrir menú','menu(true)','mobile')}<div class="grow"><h1>${page==='home'?'Hola, Enmanuel<span class="green">.</span>':labels[page]}</h1>${page==='home'?`<small class="date">${day[0].toUpperCase()+day.slice(1)}</small>`:''}</div>
  <button class="tool" id="metroBtn" onclick="metronome()" title="Metrónomo" aria-label="Metrónomo, ${P.bpm} BPM">${ico('metro')}<span><span id="bpm">${P.bpm}</span><span class="bpm"> BPM</span></span></button>
@@ -62,6 +66,7 @@ function modal(title,html){
 }
 box.addEventListener('click',e=>{if(e.target===box){let r=box.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)box.close()}});
 function settings(){
+ stopMic();
  modal('Tu estudio',`<label>Instrumento · de grave a agudo${sel(['4 cuerdas · E A D G','5 cuerdas · B E A D G','6 cuerdas · B E A D G C'],P.strings-4,'','Bajo')}</label>
  <label>Notas en las herramientas${sel(['Do Re Mi','C D E'],+P.letters,'','Notación')}</label>
  <label>Meta diaria${sel([10,15,20,30,45,60].map(x=>x+' minutos'),[10,15,20,30,45,60].indexOf(P.goal),'','Meta')}</label>
@@ -69,12 +74,13 @@ function settings(){
 }
 function applySettings(){
  let [s,l,g]=[...box.querySelectorAll('select')].map(el=>+el.value);
- P.strings=4+s;P.letters=!!l;P.goal=[10,15,20,30,45,60][g];save();box.close();drawHeader();if(!nowQuiz){stopMic();endLine();render()}notify('Ajustes guardados')
+ P.strings=4+s;P.letters=!!l;P.goal=[10,15,20,30,45,60][g];let ok=save();box.close();drawHeader();if(!nowQuiz){stopMic();endLine();render()}if(ok)notify('Ajustes guardados')
 }
 function volumeBox(){
  modal('Volumen',`<div class="spread"><span>Sonido del estudio</span><b id="vol">${P.volume}%</b></div><input aria-label="Volumen" type="range" value="${P.volume}" oninput="P.volume=+this.value;$('#vol').textContent=this.value+'%';fxUpdate();save();drawHeader()">${btn('Probar sonido','playOne(36)','primary','volume')}`)
 }
 function metronome(){
+ stopMic();taps=[];if(page==="rhythm"||page==="combo")endLine();
  modal('Metrónomo',`<div class="spread"><button class="ico" onclick="setBpm(P.bpm-1)" aria-label="Bajar tempo">−</button><b class="num" id="metNum">${P.bpm} BPM</b><button class="ico" onclick="setBpm(P.bpm+1)" aria-label="Subir tempo">+</button></div><input aria-label="Pulsos por minuto" id="speed" type="range" min="35" max="220" value="${P.bpm}" oninput="setBpm(this.value)">
  <div class="meter"><i></i><i></i><i></i><i></i></div><label>Acento en 4/4${sel(['Primer tiempo','Tiempos 2 y 4','Sin acento'],['one','even','off'].indexOf(P.accent),"P.accent=['one','even','off'][this.value];save()",'Acento')}</label>
  ${btn(metID?'Detener metrónomo':'Iniciar metrónomo','metroToggle()','primary','','id="toggleMetro"')}
@@ -82,16 +88,17 @@ function metronome(){
 }
 let taps=[];
 function tapTempo(){let now=performance.now();if(taps.length&&now-taps.at(-1)>1800)taps=[];taps.push(now);taps=taps.slice(-6);if(taps.length>1)setBpm(60000*(taps.length-1)/(now-taps[0]));else $('#metNum').textContent='Otra vez'}
-function setBpm(v){P.bpm=Math.max(35,Math.min(220,Math.round(v)));$('#metNum').textContent=P.bpm+' BPM';$('#bpm').textContent=P.bpm;$('#speed').value=P.bpm;save()}
+function setBpm(v){P.bpm=Math.max(35,Math.min(220,Math.round(v)));$('#metNum').textContent=P.bpm+' BPM';$('#bpm').textContent=P.bpm;$('#speed').value=P.bpm;document.querySelectorAll('[data-tempo]').forEach(el=>el.textContent=P.bpm+' BPM');save()}
 function go(p,i,fromLesson=false){
- timer();silence();menu(false);if(box.open)box.close();page=p;nowQuiz=null;sessionMark=Date.now();
+ timer();silence();if(p!=='tuner'||fromLesson)readMic=null;if(p!=='score')resetDrill();menu(false);if(box.open)box.close();page=p;nowQuiz=null;sessionMark=Date.now();
  if(!fromLesson)contextLesson=null;
- if(p==='tuner'&&fromLesson)contextLesson=lid;if(p==='lesson'){lid=i??P.current;P.current=lid;save()}
+ if(p==='tuner'&&fromLesson)contextLesson=lid;if(p==='lesson'){lid=i??P.current;P.current=lid;if(!P.seen.includes(lid))P.seen.push(lid);save()}
  drawHeader();render();window.scrollTo(0,0)
 }
 function render(){
- let content=({home,route,lesson:lessonView,quiz:quizzes,neck:neckView,score:scoreView,harmony:harmonyView,ear:earView,fx:fxView,tuner:tunerView,progress})[page]();
+ let content=({home,route,help:helpView,combo:comboView,rhythm:rhythmView,lesson:lessonView,quiz:quizzes,neck:neckView,score:scoreView,harmony:harmonyView,ear:earView,fx:fxView,tuner:tunerView,progress})[page]();
  mount.innerHTML=(contextLesson!=null?`<div class="lead">${link('Volver a la lección · '+course[contextLesson].name,'go(\'lesson\','+contextLesson+')')}</div>`:'')+content;
+ if(page==='score'&&drill)trackPaper(drillStep)
 }
 function art(n){
  let spark=(x,y,r)=>`<path d="M${x} ${y-r}q0 ${r} ${r} ${r}q-${r} 0 -${r} ${r}q0-${r} -${r}-${r}q${r} 0 ${r}-${r}Z"/>`;
@@ -110,10 +117,11 @@ function days(){
 }
 function home(){
  let i=nextLesson(),done=i<0;if(done)i=23;let l=course[i],idx=Math.floor(i/4);
- return `<section class="hero"><img src="pulso.png" alt="" class="heroart"><div class="herotext"><div class="row"><span class="tag">Nivel ${idx+1}</span><span class="meta">${done?'Ruta completada':'Lección '+(i+1)+' de 24'}</span></div><h2 class="display">${l.name}</h2><p>${l.sub}</p><div class="actions">${btn(done?'Repasar':P.seconds[dateKey()]||P.done.length?'Continuar lección':'Empezar lección',`go('lesson',${i})`,'dark','play')}<span class="meta">${ico('clock',17)}${l.min} min</span></div></div></section>
+ return `<section class="hero"><img src="pulso.png" alt="" class="heroart"><div class="herotext"><div class="row"><span class="tag">Nivel ${idx+1}</span><span class="meta">${done?'Ruta completada':'Lección '+(i+1)+' de 24'}</span></div><h2 class="display">${l.name}</h2><p>${l.sub}</p><div class="actions">${btn(done?'Repasar':P.seen.includes(i)?'Continuar lección':'Empezar lección',`go('lesson',${i})`,'dark','play')}<span class="meta">${ico('clock',17)}${l.min} min</span></div></div></section>
+ ${reviewStrip()}
  <div class="spread heading"><h2>Práctica rápida</h2>${link('Ver mi ruta',"go('route')")}</div>
- <div class="trio">${[['Leer notas','Clave de Fa','lav',"begin('read')"],['Entrenar oído','Intervalos','sky',"begin('interval')"],['Quiz rápido','5 preguntas','ora',"begin('quick')"]].map(([s,t,c,a],j)=>`<button class="quick" style="--tone:var(--${c})" onclick="${a}">${art(j)}<span><span class="cardtitle">${s}</span><small>${t}</small></span><span class="symbol">${ico('play',16)}</span></button>`).join('')}</div>
- <div class="stats"><section class="panel"><div class="spread"><h3>Mi ruta</h3>${link('Ver progreso',"go('progress')")}</div>
+ <div class="trio">${[['Leer notas','Clave de Fa','lav',"begin('read')"],['Entrenar oído',P.done.length<4?'Sube o baja':'Intervalos','sky',P.done.length<4?"begin('dir')":"begin('interval')"],['Quiz rápido','5 preguntas','ora',"begin('quick')"]].map(([s,t,c,a],j)=>`<button class="quick" style="--tone:var(--${c})" onclick="${a}">${art(j)}<span><span class="cardtitle">${s}</span><small>${t}</small></span><span class="symbol">${ico('play',16)}</span></button>`).join('')}</div>
+ ${todayPanel(i)}<div class="stats"><section class="panel"><div class="spread"><h3>Mi ruta</h3>${link('Ver progreso',"go('progress')")}</div>
  <button class="row" onclick="go('route')"><span class="mini">${ico('book',22)}</span><span class="grow"><small>Nivel ${idx+1}</small><br><b>${blocks[idx]}</b></span><span class="green bold">${percent()}%</span></button>
  <div>${track(percent())}<small style="display:block;margin-top:9px">${P.done.length} de 24 lecciones completadas</small></div></section><section class="panel">${days()}</section></div>
  ${!local?'<p class="warn">El navegador no permite guardar. Exporta tu avance desde Progreso.</p>':''}`
@@ -126,19 +134,20 @@ function transport(text,action){
  return btn(text,action,'primary','play','data-start')+btn('Detener','endLine()','light hidden','stop','data-stop')
 }
 function lessonView(){
- let l=course[lid],line=lid?l.line:openStrings(),music=lid>=4;
+ let l=course[lid],line=lessonNotes(lid).line,music=lid>=4;
  return `<div class="stack"><div class="spread">${link('Mi ruta',"go('route')")}<small>Nivel ${Math.floor(lid/4)+1} · Lección ${lid+1} de 24</small></div>
  <section class="panel stack"><div class="tiny">${blocks[Math.floor(lid/4)]}</div><h1>${l.name}</h1><p class="intro">${l.info}</p>
- ${music?score(line,l.dur,true,true):`<div class="notes">${line.map((m,i)=>`<button class="note" data-step="${i}" onclick="endLine();playOne(${m})"><small>${lid?'Pulso '+(i+1):'Cuerda '+(line.length-i)}</small><strong>${keys[pc(m)]} · ${letters[pc(m)]}</strong><small>${lid?positions(m):'Al aire'}</small></button>`).join('')}</div>`}
- <div class="actions">${transport('Escuchar ejemplo',`linePlay([${line.map(m=>m===null?'null':m)}],[${l.dur}],{click:${lid===2||lid>=6}})`)}${btn('Tempo','metronome()','light','metro')}${btn(labels[l.tool],'openTool()','',l.tool)}${btn('Practicar con mi bajo','trainLesson()','light','tuner')}</div>
- <small>${music?'Debajo de la nota verás cuerda/traste. El 0 indica cuerda al aire.':lid?'Debajo de cada nota verás cuerda y traste. Toca cada tarjeta para escuchar.':'Toca cada tarjeta para escuchar una cuerda. Las letras son otro nombre para la misma nota.'}</small>
+ ${music?score(line,l.dur,true,true,{touch:true,sharp:lid===21,pos:lessonNotes(lid).positions}):`<div class="notes">${line.map((m,i)=>`<button class="note" data-step="${i}" onclick="endLine();playOne(${m})"><small>${lid?'Pulso '+(i+1):'Cuerda '+(line.length-i)}</small><strong>${keys[pc(m)]} · ${letters[pc(m)]}</strong><small>${lid?lessonNotes(lid).positions[i]:'Al aire'}</small></button>`).join('')}</div>`}
+ <div class="actions">${transport('Escuchar ejemplo','demoLesson()')}${btn('Tocar en bucle','demoLesson(true)','light','repeat','data-start')}${tempoButton()}<span class="green" id="countIn"></span></div>
+  <small>${music?'Pulsa una nota para oírla. Debajo verás cuerda/traste. El 0 indica cuerda al aire.':lid?'Debajo de cada nota verás cuerda y traste. Toca cada tarjeta para escuchar.':'Toca cada tarjeta para escuchar una cuerda. Las letras son otro nombre para la misma nota.'}</small>
  <div class="callout"><strong>Ahora tú</strong>${l.task}</div>
- <div class="spread">${btn('Hacer el quiz','begin(\'lesson\',lid)','primary','quiz')}<small>${P.done.includes(lid)?'Lección completada':'2 preguntas para completar'}</small></div></section></div>`
+ <div class="actions">${btn(labels[l.tool],'openTool()','',l.tool)}${btn('Practicar con mi bajo','trainLesson()','light','tuner')}${lessonExtra()}</div>
+ <details><summary>¿En qué me fijo?</summary><p>${checkpoints[lid]}</p></details><div id="takes">${takesView()}</div>
+ <div class="spread rule">${btn('Hacer el quiz','begin(\'lesson\',lid)','primary','quiz')}<small>${P.done.includes(lid)?'Lección completada':'2 preguntas para completar'}</small></div></section></div>`
 }
 function openTool(){
  let t=course[lid].tool;if(t==='metro'){metronome();return}
- contextLesson=lid;if(t==='score'){readId=({4:0,5:1,6:2,7:3,20:5})[lid]||0;readLine=null}
- if(t==='harmony'){key=lid===18?2:[11,21].includes(lid)?9:0;mode=lid===18?3:lid===11?1:lid===21?2:0;size=lid<14?3:4;selected=0}
+ contextLesson=lid;if(t==='neck'){key=lid===8?2:0;mode=0;filter='scale';nameOn=true}if(t==='score'){readId=({4:0,5:1,6:2,7:3,20:5})[lid]||0;readLine=null}
+ if(t==='harmony'){compareOpen=false;key=lid===18?2:[11,21].includes(lid)?9:0;mode=lid===18?3:lid===11?1:lid===21?2:0;size=lid<14?3:4;selected=0}
  go(t,null,true)
 }
-

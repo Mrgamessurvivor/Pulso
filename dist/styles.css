@@ -13,3 +13,75 @@ dialog{border:1px solid #404146;background:#191a1d;color:white;border-radius:22p
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{aside,header,.actions,button,select,label,.lead,#toast,.fretwrap{display:none!important}html,.panel,main,p,p strong{color:black!important;background:white}main{margin:0;padding:0}.panel{break-inside:avoid}.score.long svg{min-width:0}}
 
+
+/* Sesión, lectura y práctica de conjunto */
+html{scrollbar-color:#494b52 #151619}
+header{min-height:106px}
+aside{padding-top:23px;padding-bottom:16px;scrollbar-width:thin}
+.rail-logo{padding-bottom:23px}
+.navbtn{padding-block:10px}.group.b{margin-top:23px}
+.guideLink{font-size:.87rem;margin-bottom:10px}
+.spacer{min-height:20px}
+.brand{font-family:"Poppins","Segoe UI",sans-serif}
+.heroart{object-position:52% 28%}
+.plan{margin-top:24px}
+.planGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:18px;gap:16px}
+.planGrid button{min-width:0;padding-right:8px}
+.planGrid button+button{border-left:1px solid var(--line);padding-left:18px}
+.planGrid b{display:block;font-size:.96rem;line-height:1.25;margin-top:3px}
+.planGrid button:nth-child(2) .mini{color:var(--lav);background:#2c263d}
+.planGrid button:last-child .mini{color:var(--sky);background:#203531}
+.due{margin-top:16px;flex-wrap:wrap;gap:12px}.due b{color:var(--hi)}.due span{flex:1;min-width:180px}
+.takeDots,.barDots{display:flex;gap:6px;align-items:center;margin-top:7px}
+.takeDots i{width:18px;height:8px;background:var(--line);border-radius:10px}
+details{padding:14px 17px;background:#202125;border-radius:12px;border:1px solid #323339}
+summary{cursor:pointer;font-weight:600}summary::marker{color:var(--hi)}
+details p,details .actions{margin-top:12px}
+a.ref{text-decoration:none;color:inherit}a.ref:hover{color:var(--hi)}
+.btn,button{touch-action:manipulation}.btn:disabled{opacity:.63}
+.score .now{fill:#146348;stroke:#146348}
+.playNote{cursor:pointer}.playNote:hover{fill:#7950ae;stroke:#7950ae}
+.score .now .scoretext{fill:#116745}.score .now ellipse{filter:drop-shadow(0 0 3px #86df78)}
+.score .now{color:#146348}.score>svg{min-height:125px}
+.beatGrid,.barGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.beatColumn,.barCard{color:#f2f2f4;padding:17px;border:1px solid #37393f;border-radius:15px;background:#232429;min-width:0}
+.beatColumn{text-align:center}
+.beatColumn b{font-size:1.8rem;font-weight:650;letter-spacing:-.05em}
+.beatColumn>div{display:flex;gap:8px;margin-top:10px}
+.beatColumn i,.barDots i{height:7px;border-radius:6px;background:#414349;flex:1}
+.beatColumn i.sound{background:var(--hi)}
+.beatColumn.pulse{background:#3b4829;border-color:var(--hi);color:var(--hi)}
+.tapPad{display:grid;justify-items:center;gap:4px;padding:25px;width:100%;background:#bfa7fb;color:#181321;border-radius:17px;touch-action:none;user-select:none;border-bottom:5px solid #8767ca}
+.tapPad b{font-size:1.45rem;letter-spacing:-.045em}.tapPad small{color:#403356}
+.tapPad:hover{color:#181321}.tapPad[disabled]{background:#29272f;color:var(--lav);border-color:#39334a;opacity:1}.tapPad[disabled] small{color:#c4b6d7}
+.tapPad.tapped{background:var(--hi);border-color:#74923d;transform:translateY(2px)}
+.tapStrip{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;text-align:center;font-variant-numeric:tabular-nums;font-size:.92rem}
+.tapStrip span{padding:8px 1px;border-radius:8px}
+.tapStrip .exact{color:var(--hi);background:#293624}.tapStrip .edge{color:var(--ora);background:#412d26}.tapStrip .miss{background:#393b40;color:#ddd}
+.barCard{display:grid;gap:11px;text-align:left}
+.barCard .spread{gap:5px}.barCard b{font-size:1.3rem;letter-spacing:-.03em}
+.barCard strong{font-size:1rem;color:#c5c8d1;font-weight:500;line-height:1.3}
+.barCard:hover,.barCard.currentBar{border-color:var(--hi);background:#283222;color:var(--hi)}
+.barCard.currentBar strong{color:white}
+.channel{padding:14px 16px;background:#25262a;border-radius:12px}
+.channel b{color:var(--hi)}.channel:nth-child(2) b{color:var(--lav)}.channel:nth-child(3) b{color:var(--sky)}
+.channel:nth-child(2) input{accent-color:var(--lav)}.channel:nth-child(3) input{accent-color:var(--sky)}
+.compareNotes{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
+.compareNotes button{text-align:center;padding:12px 2px;font-weight:650;border-radius:12px;background:#27292e}
+.compareNotes small{font-size:.8rem;display:block;margin-bottom:3px;font-weight:500;color:inherit}
+.compareNotes .diff{color:var(--lav);background:#352d47;box-shadow:inset 0 0 0 1px #655189}
+.compareNotes button:hover{color:var(--hi)}
+@media(max-height:870px){.navbtn{padding-block:8px}.group.b{margin-top:15px}.group{padding-bottom:7px}.rail-logo{padding-bottom:16px}.spacer{min-height:12px}.user{padding-top:12px}.guideLink{margin-bottom:5px}}
+@media(min-width:981px) and (max-width:1080px){.quick .art{bottom:-7%;width:41%}.planGrid b{font-size:.85rem}.barCard{padding:12px}.barGrid{gap:8px}}
+@media(max-width:980px){header{min-height:82px}.planGrid button+button{padding-left:10px}.planGrid{gap:8px}.navbtn{padding-block:10px}}
+@media(max-width:740px){.planGrid{grid-template-columns:1fr;gap:11px}.planGrid button+button{border:0;padding-left:0}.barGrid{grid-template-columns:1fr 1fr}.barCard{gap:6px;padding:12px}.barCard .spread{flex-wrap:nowrap}.barCard b{font-size:1.1rem}.beatColumn{padding:13px 8px}.beatColumn>div{gap:4px}.beatGrid{gap:6px}.tapStrip{grid-template-columns:repeat(4,1fr)}.compareNotes{gap:4px}.compareNotes button{font-size:.84rem;padding-inline:0}.panel .actions label{flex:auto;min-width:0;max-width:100%}.panel .actions label select{width:100%}.actions .btn{white-space:normal}.barCard strong{font-size:.9rem}.plan{margin-top:17px}}
+@media(max-width:430px){.compareNotes button{font-size:.77rem}.compareNotes{gap:3px}.barGrid{gap:8px}.hero .display{max-width:61%}.chip{font-size:.85rem;padding:8px 11px}.meta{flex-wrap:wrap}.btn{max-width:100%;white-space:normal}.hero .btn{white-space:nowrap}.panel{padding:15px}.beatColumn b{font-size:1.55rem}}
+@media print{.noPrint,.tapPad,.beatGrid,.meter,.light,.due,.plan,.navbtn,details,.grid,.callout,.barGrid{display:none!important}.score{break-inside:avoid;overflow:visible}.panel{break-inside:auto;border:0;padding:0}.score>svg{height:auto;min-height:0;max-height:45mm}.score .now{fill:black;stroke:black}.stack{gap:10px}.panel small{color:#222}.heading{margin:0}}
+
+.notes.targetList{flex-wrap:nowrap;position:relative;overflow-x:auto;padding:4px 2px 12px;scrollbar-color:#656669 #202126}
+.notes.targetList>.note{flex:1 0 98px;min-width:max-content}
+.playNote:focus-visible{outline:2px solid #21684c}
+.score .now ellipse{stroke:#156543;stroke-width:3}
+.barCard strong,.barCard b,.planGrid b{overflow-wrap:anywhere}
+@media(max-width:380px){.barCard{padding:9px}.barCard b{font-size:.96rem}.beatColumn{padding:10px 6px}.compareNotes button{font-size:.7rem}.panel .actions .btn{padding-inline:10px}.actions{gap:7px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}

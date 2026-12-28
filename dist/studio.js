@@ -25,32 +25,29 @@ function harmonyView(){
  <div class="notes">${s.map((v,i)=>`<button class="note" data-step="${i}" onclick="endLine();playOne(${rootM(key)+v})"><small>${i===3&&v===6?'♯4':identity[v]}</small><strong class="${!i?'green':''}">${notes[i]}</strong><small>${(s[i+1]??12)-v===1?'½ tono':(s[i+1]??12)-v===3?'1½ tonos':'1 tono'}</small></button>`).join('')}</div>
  <p>${scInfo[mode]}</p><small>La cifra superior compara el grado con la escala mayor. Abajo aparece la distancia hasta la siguiente nota. El pedal sostiene la tónica mientras tocas.</small>
  <div class="actions">${transport('Escuchar escala','linePlay(currentScale())')}${btn('Ver en el bajo',"go('neck')",'light','neck')}</div></section>
- <section class="panel stack"><div class="spread"><h2>Acordes del tono</h2><div class="actions">${chip('Tríadas',size===3,'size=3;refresh()')}${chip('Séptimas',size===4,'size=4;refresh()')}</div></div>
+ ${comparePanel()}<section class="panel stack"><div class="spread"><h2>Acordes del tono</h2><div class="actions">${chip('Tríadas',size===3,'size=3;refresh()')}${chip('Séptimas',size===4,'size=4;refresh()')}</div></div>
  <div class="chords">${chords.map((x,i)=>`<button class="chord ${i===selected?'active':''}" data-degree="${i}" onclick="hearChord(${i})"><small>${x.deg}</small><strong>${x.name}</strong></button>`).join('')}</div>
  <div class="callout"><strong>${c.name} · ${c.notes.join(' – ')}</strong>${size===3?'Fundamental, tercera y quinta':'Fundamental, tercera, quinta y séptima'}. La tercera está a ${c.ints[1]} semitonos de la fundamental y la quinta a ${c.ints[2]}.</div>
  <div class="actions">${transport('Arpegio','arpeggio()')}${btn('Quiz de tonos',"begin('keys')",'light','quiz')}</div>
  <small>Las mayúsculas indican tercera mayor y las minúsculas, tercera menor. El símbolo ° indica disminuido, ø semidisminuido y + aumentado. En algunas escalas verás dos bemoles juntos. Bajan dos semitonos.</small></section>
  <section class="panel stack" id="cyclePanel"><div class="tiny">Práctica de jazz · ${keys[key]} mayor</div><h2>El ii–V–I</h2><p>Escucha cuatro compases y toca solo las fundamentales. El último acorde dura dos compases. Usa la misma secuencia en los doce tonos.</p><div class="notes">${[1,4,0,0].map((d,i)=>{let c=chordData(key,'Mayor')[d];return `<div class="note" data-step="${i}" data-cycle><strong>${c.name}</strong><small>${c.notes[0]}</small></div>`}).join('')}</div><div class="actions">${transport('Tocar ciclo','cycle()')}${chip('Repetir',loop,'loop=!loop;refresh()')}${btn('Siguiente tono','changeKey((key+5)%12,mode)','light')}</div>
- <small>El ciclo usa la escala mayor de la tónica elegida. Al iniciarlo se apaga la nota pedal.</small></section><div id="challenge">${toneChallenge()}</div></div>`
+ <div>${btn('Abrir la banda',"formId=0;go('combo')",'light','combo')}</div><small>El ciclo usa la escala mayor de la tónica elegida. Al iniciarlo se apaga la nota pedal.</small></section><div id="challenge">${toneChallenge()}</div></div>`
 }
 function hearChord(i){selected=i;refresh();linePlay([chordData(key,modeNames[mode],size)[i].m],[2],{noMark:true})}
 function arpeggio(){let c=chordData(key,modeNames[mode],size)[selected];linePlay(c.m.map(m=>m-12),[],{noMark:true})}
 function cycle(){stopDrone();syncPedal();let cs=chordData(key,'Mayor');linePlay([1,4,0,0].map(i=>cs[i].m),[4,4,4,4],{loop,click:true,cycle:true})}
 function reading(){return readLine||readings[readId]}
 function scoreView(){
- let [name,line,d]=reading();
- return `<div class="stack"><section class="panel stack"><div class="spread"><label>Ejercicio de lectura${sel(readings.map(s=>s[0]).concat(readLine?['Lectura nueva']:[]),readLine?readings.length:readId,'if(+this.value<readings.length){readId=+this.value;readLine=null;refresh()}','Ejercicio')}</label>${btn('Generar lectura','generateReading()','light','star')}</div>
- <div class="actions">${chip('Nombres',readNames,'readNames=!readNames;refresh()')}${chip('Cuerda y traste',readNames&&readPos,'readPos=readNames?!readPos:true;readNames=true;refresh()')}${chip('Clic',clickOn,'clickOn=!clickOn;refresh()')}${chip('Repetir',loop,'loop=!loop;refresh()')}</div>
- <div class="spread"><h3>${name}</h3><b class="green" id="countIn"></b></div>${score(line,d,readNames,readPos)}
- <div class="actions">${transport('Tocar con entrada','readPlay()')}${btn('Tempo','metronome()','light','metro')}${btn('Leer sin pistas',"begin('read')",'','quiz')}${btn('Imprimir','window.print()','light')}</div>
+ let [name,line,d,k]=reading();
+ return `<div class="stack"><section class="panel stack"><div class="spread"><label>Ejercicio de lectura${sel(readings.map(s=>s[0]).concat(readLine?['Lectura nueva']:[]),readLine?readings.length:readId,'if(+this.value<readings.length){readId=+this.value;readLine=null;resetDrill();refresh()}','Ejercicio')}</label>${btn('Generar lectura','generateReading()','light','star')}</div>
+ ${generator()}<div class="actions ${drill?'hidden':''}">${chip('Nombres',readNames,'readNames=!readNames;refresh()')}${chip('Cuerda y traste',readNames&&readPos,'readPos=readNames?!readPos:true;readNames=true;refresh()')}${chip('Clic',clickOn,'clickOn=!clickOn;refresh()')}${chip('Repetir',loop,'loop=!loop;refresh()')}</div>
+ <div class="spread"><h3>${name}</h3><b class="green" id="countIn"></b></div>${score(line,d,!drill&&readNames,readPos,{key:k,touch:!drill,focus:drill?drillStep:null})}
+ ${drillLabel()}${drillResult?`<div class="callout">${drillResult}</div>`:''}
+ <div class="actions">${btn(drill?'Salir del reto':'Nombrar nota a nota','switchDrill()',drill?'light':'','quiz')}${btn('Tocar con mi bajo','readInstrument()','light','tuner')}</div>
+ <div class="actions ${drill?'hidden':''}">${transport('Tocar con entrada','readPlay()')}${tempoButton()}${btn('Leer sin pistas',"begin('read')",'','quiz')}${btn('Imprimir','window.print()','light')}</div>
  <small>Cuenta cuatro clics antes de entrar. Lee de izquierda a derecha. La indicación La/3 significa cuerda La, tercer traste. La/0 significa La al aire. En el móvil puedes deslizar la partitura.</small></section>
- <div class="grid"><div class="panel stack"><h3>Clave de Fa</h3><p>Desde abajo, las líneas son <strong>Sol, Si, Re, Fa, La</strong>. Los espacios son <strong>La, Do, Mi, Sol</strong>. La cuarta línea pasa entre los dos puntos de la clave.</p><p>El bajo eléctrico suena una octava más grave que lo escrito. El símbolo ♭ baja un semitono y ♮ cancela la alteración.</p></div><div class="panel stack"><h3>Cómo contar en 4/4</h3><p>Una redonda dura 4 pulsos, una blanca 2 y una negra 1. Dos corcheas comparten un pulso. El signo en zigzag de estos ejercicios pide un pulso de silencio.</p>${link('Estudiar las figuras',"go('lesson',6)")}</div></div></div>`
+ <div class="grid"><div class="panel stack"><h3>Clave de Fa</h3><p>Desde abajo, las líneas son <strong>Sol, Si, Re, Fa, La</strong>. Los espacios son <strong>La, Do, Mi, Sol</strong>. La cuarta línea pasa entre los dos puntos de la clave.</p><p>El bajo eléctrico suena una octava más grave que lo escrito. El símbolo ♯ sube un semitono, ♭ baja un semitono y ♮ cancela la alteración.</p></div><div class="panel stack"><h3>Cómo contar en 4/4</h3><p>Una redonda dura 4 pulsos, una blanca 2 y una negra 1. Dos corcheas comparten un pulso. El signo en zigzag de estos ejercicios pide un pulso de silencio.</p>${link('Estudiar las figuras',"go('lesson',6)")}</div></div></div>`
 }
-function generateReading(){
- let m=[28,29,31,33,35,36,38,40,41,43,45],i=5;
- readLine=['Lectura nueva',Array.from({length:8},()=>{i=Math.max(0,Math.min(m.length-1,i+pick([-2,-1,1,2])));return m[i]}),[]];refresh()
-}
-function readPlay(){let [,line,d]=reading();linePlay(line,d,{click:clickOn,loop,count:true})}
 const ears=[['Dirección','Escucha dos sonidos. Decide si el segundo sube, baja o se queda en el mismo sitio.','dir'],['Intervalos','Compara una tercera menor, una tercera mayor, una quinta y una octava.','interval'],['Acordes','Distingue el color de las tríadas mayores, menores y disminuidas.','triad']];
 const ivs=['Tercera menor','Tercera mayor','Quinta justa','Octava'],ivNum=[3,4,7,12];
 function earView(){
@@ -69,4 +66,3 @@ function toggleFx(i,value=!P.fx[i].on){
  let el=$('#fx'+i),b=el.querySelector('button');P.fx[i].on=value;el.classList.toggle('off',!value);b.textContent=value?'Encendido':'Apagado';b.setAttribute('aria-pressed',value);fxUpdate();save()
 }
 function preset(n){[0,1,2].forEach(i=>{let v=n===0?[43,0,0][i]:n===1?[25,37,24][i]:0;toggleFx(i,v>0);if(v){mix(i,v);$('#fx'+i+' input').value=v}})}
-

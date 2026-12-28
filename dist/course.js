@@ -41,7 +41,7 @@ lesson('Cuánto dura una nota','Lee negras, blancas y redondas sobre cuatro puls
 '¿Qué figura ocupa el compás completo de 4/4?','Redonda|Blanca|Negra|Corchea','Una redonda dura cuatro negras.','score',[2,1,1,4]);
 lesson('Silencio y subdivisión','Divide el pulso en dos y aprende a cortar el sonido.',
 'Dos corcheas iguales caben en una negra. Cuéntalas diciendo «uno y, dos y». Un silencio de negra ocupa un pulso completo. Sigue contando aunque detengas el sonido con los dedos.',
-'Toca dos corcheas en uno, calla en dos, toca otra pareja en tres y sostén la última nota durante cuatro. Luego intercambia las manos que apagan la cuerda.',[36,36,null,38,40,36],
+'Toca dos corcheas en uno, calla en dos, toca otra pareja en tres y sostén la última nota durante el cuarto pulso. Luego intercambia las manos que apagan la cuerda.',[36,36,null,38,40,36],
 '¿Cuántas corcheas caben en una negra?','2|4|1|3','Cada corchea dura la mitad de una negra.',
 '¿Qué haces durante un silencio?','Sigo contando sin sonar|Paro el metrónomo|Repito la nota|Salto un pulso','El silencio tiene duración. El pulso sigue.','score',[.5,.5,1,.5,.5,1]);
 lesson('Tonos y semitonos','Distingue los dos tamaños de paso en una escala.',
@@ -75,7 +75,7 @@ lesson('Acordes de una tonalidad','Entiende por qué Re es menor en Do mayor.',
 '¿Qué acorde sale del segundo grado de Do mayor?','Re menor|Re mayor|Mi menor|Fa mayor','Al elegir una nota sí y otra no salen Re, Fa y La.',
 '¿Cuál es la tercera de Mi menor en Do mayor?','Sol|Sol♯|Fa|La','Mi, Sol y Si forman Mi menor. Mi sigue siendo natural.','harmony');
 lesson('Acordes de séptima','Descifra maj7, m7, 7 y m7♭5.',
-'Añade otra tercera a la tríada. Cmaj7 tiene Do Mi Sol Si. C7 baja Si a Si♭ y Cm7 también baja Mi a Mi♭. En Cm7♭5 también baja Sol a Sol♭. El número 7 solo indica el tipo dominante.',
+'Añade otra tercera a la tríada. Cmaj7 tiene Do Mi Sol Si. C7 baja Si a Si♭ y Cm7 también baja Mi a Mi♭. En Cm7♭5 también baja Sol a Sol♭. Un 7 sin otras letras, como en C7, indica una tríada mayor con séptima menor.',
 'Toca las cuatro notas de Cmaj7. Luego reemplaza la última por Si♭ y escucha la diferencia. Usa el selector de séptimas para comparar Dm7 y G7.',[36,40,43,47],
 '¿Qué nota completa Cmaj7?','Si|Si♭|La|Re','La séptima mayor de Do es Si, once semitonos por encima.',
 '¿Cuál tiene tercera mayor y séptima menor?','C7|Cm7|Cmaj7|Cm7♭5','C7 contiene Do, Mi, Sol y Si♭.','harmony');
@@ -95,7 +95,7 @@ lesson('Las notas guía','Une los acordes con movimientos pequeños.',
 '¿Qué función tiene Fa en G7?','Séptima menor|Tercera mayor|Quinta justa|Fundamental','Sol, Si, Re y Fa forman G7. Fa es la séptima.',
 '¿A qué tercera de Cmaj7 puede bajar Fa?','Mi|La|Do|Si','El movimiento de Fa a Mi es de un semitono.','harmony',[4,4,4,4]);
 lesson('Dórico y frigio','Distingue dos modos menores por su segunda.',
-'Con las teclas naturales, si Re es el centro oyes Re dórico. Si Mi es el centro oyes Mi frigio. Ambos tienen tercera menor. El dórico tiene segunda mayor y sexta mayor. El frigio tiene segunda menor y sexta menor.',
+'Con las notas naturales, si Re es el centro oyes Re dórico. Si Mi es el centro oyes Mi frigio. Ambos tienen tercera menor. El dórico tiene segunda mayor y sexta mayor. El frigio tiene segunda menor y sexta menor.',
 'En Armonía elige Re dórico y enciende el pedal. Después compara con Re frigio sin cambiar la tónica. Fíjate en Mi frente a Mi♭. Finalmente escucha Mi frigio y Mi dórico.',[38,40,41,45,38,39,41,45],
 'En Do mayor, ¿qué modo parte de Mi con las mismas notas?','Mi frigio|Mi dórico|Mi lidio|Mi mayor','Mi, Fa, Sol, La, Si, Do y Re. El primer paso corto identifica su segunda menor.',
 '¿Qué sexta tiene Re dórico?','Si natural|Si♭|La|Do','La sexta mayor desde Re es Si natural. Re menor natural tendría Si♭.','harmony');
@@ -124,4 +124,3 @@ lesson('Tu primera línea de jazz','Diseña, toca y evalúa una línea propia de
 'Graba una toma por tu cuenta a 65 BPM. Escucha el pulso, la limpieza y las llegadas. Anota una sola mejora en Progreso. Repite a igual velocidad en otros tres tonos y después en los doce.',[38,41,45,44,43,35,38,37,36,40,43,47,48,43,40,36],
 '¿Qué conviene evaluar primero al escuchar tu toma?','Si mantengo el pulso|Cuántos efectos usé|El volumen máximo|La velocidad máxima','Una línea clara y estable permite que los acordes se entiendan.',
 '¿Qué harías después de tres vueltas limpias?','Probar otro tono|Cambiar todo a la vez|Dejar de contar|Duplicar los BPM','Transportar comprueba que entiendes los grados y no dependes de una posición.','harmony');
-

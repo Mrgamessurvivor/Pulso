@@ -19,4 +19,3 @@ fs.mkdirSync('build', { recursive: true });
 fs.writeFileSync('build/Pulso.html', html);
 fs.writeFileSync('build/SHA256SUMS.txt', sha + '  Pulso.html\n');
 console.log('Pulso.html', sha);
-
