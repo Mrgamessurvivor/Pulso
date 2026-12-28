@@ -46,7 +46,7 @@ const checks=()=>{
    assert.equal(line.length,d.length);assert.equal(d.reduce((a,b)=>a+b,0),4*bars);
    for(let m of line)if(m!==null){
     assert(positions(m));const info=paperNote(m,{key:k}),a=info.step+4;
-    let written=(Math.floor(a/7)+2)*12+base[a%7]+(info.acc==='♯'?1:info.acc==='♭'?-1:0);
+    let written=(Math.floor(a/7)+2)*12+base[mod7(a)]+(info.acc==='♯'?1:info.acc==='♭'?-1:0);
     assert.equal(written,m,info.letter+' / '+k+' / '+m)
    }
    assert.equal(score(line,d,true,true,{key:k}).match(/<svg /g).length,bars/2);
@@ -77,7 +77,7 @@ for(let i=0;i<4;i++){
  exec("bandLevel('bass',0);assert.equal(comboMix.bass,0);restoreMix()");run(i===3?24:9);
  assert(exec('!playing&&!comboBus'))
 }
-assert.equal(hats,192);
+assert.equal(hats,240);
 exec("go('harmony');openCompare();compareD();hearModes()");run(9);assert(exec('!drone&&!playing'));
 exec("go('rhythm')");
 for(let type=0;type<6;type++){
@@ -86,16 +86,18 @@ for(let type=0;type<6;type++){
  assert(exec('!beatRound && P.taps[0].score===100 && P.taps[0].type==='+type))
 }
 exec("startBeat(false)");run(2.1);exec("strike();strike();assert.equal(beatRound.got.length,1);silence();assert(!beatRound)");
+exec('('+require('./academy-tests.cjs').toString()+')()');
 let backupTest=async()=>{
+ let before=JSON.stringify(P.lab);await importP({files:[{size:1000,text:async()=>JSON.stringify({pulso:3,data:P})}]});assert(pending);restoreP();assert.equal(JSON.stringify(P.lab),before);
  let candidate=JSON.parse(JSON.stringify(P));candidate.journal=[{text:'Compás 3',day:dateKey(),bpm:60}];
  const loadCopy=async(data,pulso)=>{pending=null;await importP({files:[{size:123,text:async()=>JSON.stringify({data,pulso})}]})};
- await loadCopy(candidate,2);assert(pending);restoreP();assert.equal(P.taps.length,6);assert.equal(P.journal[0].text,'Compás 3');
+ candidate.taps=Array.from({length:6},()=>({type:0,bpm:60,day:dateKey(),bias:0,score:100}));await loadCopy(candidate,2);assert(pending);restoreP();assert.equal(P.taps.length,6);assert.equal(P.journal[0].text,'Compás 3');
  for(let k of ['seen','study','taps','daily'])delete candidate[k];
  candidate.done=[0,1,2];await loadCopy(candidate,1);assert(pending);restoreP();assert.equal(P.done.length,3);assert.equal(P.seen.length,3);assert.equal(P.taps.length,0);
  for(let bad of [{bpm:-1},{done:[0,0]},{taps:[{score:140}]},{strings:7},{journal:[{}]}]){
   await loadCopy({...candidate,...bad},1);assert.equal(pending,null);assert.equal(P.done.length,3)
  }
- await loadCopy(candidate,3);assert(!pending)
+ await loadCopy(candidate,4);assert(!pending)
 };
 await exec('('+backupTest.toString()+')()');
 console.log('PASS portable HTML | 192 band combinations, 108 reading configurations, 6 timing exercises, review scheduling, v1/v2 backups and invalid copies.',frequencies.length,'simulated oscillator starts,',hats,'drum events.');

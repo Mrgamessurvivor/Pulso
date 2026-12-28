@@ -5,10 +5,10 @@ function audio(){
   ac=new (window.AudioContext||window.webkitAudioContext)();
   const gain=v=>{let g=ac.createGain();g.gain.value=v;return g};
   master=gain(P.volume/100);const limiter=ac.createDynamicsCompressor();limiter.threshold.value=-9;limiter.ratio.value=8;master.connect(limiter).connect(ac.destination);
-  dry=gain(1);comp=ac.createDynamicsCompressor();comp.attack.value=.012;comp.release.value=.18;dry.connect(comp).connect(master);
+  dry=gain(1);comp=ac.createDynamicsCompressor();comp.attack.value=.012;comp.release.value=.18;comp.connect(master);wireFX();
   chorus=ac.createDelay();chorus.delayTime.value=.019;lfo=ac.createOscillator();lfo.frequency.value=.75;lfo.connect(gain(.0035)).connect(chorus.delayTime);lfo.start();
   wet=gain(0);comp.connect(chorus).connect(wet).connect(master);
-  let delay=ac.createDelay(1.5);delay.delayTime.value=.33;echo=gain(0);feedback=gain(.28);comp.connect(delay).connect(echo).connect(master);delay.connect(feedback).connect(delay);
+  let delay=fxDelay=ac.createDelay(2);delay.delayTime.value=.33;echo=gain(0);feedback=gain(.28);comp.connect(delay).connect(echo).connect(master);delay.connect(feedback).connect(delay);
   fxUpdate()
  }
  if(ac.state==='suspended')ac.resume();
@@ -16,7 +16,7 @@ function audio(){
 }
 function fxUpdate(){
  if(!ac)return;
- let at=ac.currentTime,f=P.fx,level=i=>f[i].on?f[i].v/100:0;
+ setRack();let at=ac.currentTime,f=P.fx,level=i=>f[i].on?f[i].v/100:0;
  comp.threshold.setTargetAtTime(-36*level(0),at,.03);comp.ratio.setTargetAtTime(1+8*level(0),at,.03);
  wet.gain.setTargetAtTime(level(1)*.72,at,.03);echo.gain.setTargetAtTime(level(2)*.63,at,.03);
  feedback.gain.setTargetAtTime(f[2].on?.32:0,at,.03);master.gain.setTargetAtTime(P.volume/100,at,.02)
@@ -27,6 +27,7 @@ function tone(m,at,len,out,level=.32,soft=false){
  g.setValueAtTime(.0001,at);g.exponentialRampToValueAtTime(level,at+.012);
  g.exponentialRampToValueAtTime(level*(soft?.68:.38),at+Math.min(.46,len*.72));g.exponentialRampToValueAtTime(level*(soft?.54:.16),at+len);g.exponentialRampToValueAtTime(.0001,at+len+.075);
  s.connect(out);
+ if(!soft&&fxParams[6]&&out!==comboBus?.bass){let sub=ac.createOscillator(),sg=ac.createGain();sub.frequency.value=hz/2;sg.gain.value=fxParams[6]/140;sub.connect(sg).connect(s);sub.start(at);sub.stop(at+len+.1)}
  (soft?[.7,.24,.07]:[.67,.36,.21,.09,.05]).forEach((v,i)=>{
   let o=ac.createOscillator(),a=ac.createGain();o.frequency.value=hz*(i+1);
   a.gain.setValueAtTime(v,at);if(i&&!soft)a.gain.exponentialRampToValueAtTime(.002,at+len/(1+i*.45));
@@ -67,9 +68,9 @@ function endLine(){
  playing=false;clearMarks();if($('#countIn'))$('#countIn').textContent='';document.querySelectorAll('[data-stop]').forEach(b=>b.classList.add('hidden'));document.querySelectorAll('[data-start]').forEach(b=>b.classList.remove('hidden'))
 }
 function linePlay(line,dur=[],opt={}){
- stopMic();audio();metroStop();endLine();playing=true;seqbus=bus(opt.clean?master:dry);cleanLine=opt.cleanup||null;
+ stopMic();audio();setRack();metroStop();endLine();playing=true;seqbus=bus(opt.clean?master:dry);cleanLine=opt.cleanup||null;
  document.querySelectorAll('[data-stop]').forEach(b=>b.classList.remove('hidden'));document.querySelectorAll('[data-start]').forEach(b=>b.classList.add('hidden'));
- let at=ac.currentTime+.055,index=opt.count?-4:0,elapsed=0,group=seqbus,dt=60/(opt.bpm||P.bpm);
+ let at=ac.currentTime+.055,index=opt.count?-(opt.beats||4):0,elapsed=0,group=seqbus,dt=60/(opt.bpm||P.bpm);
  const later=(fn,t)=>{const id=setTimeout(()=>{seqTimers=seqTimers.filter(x=>x!==id);if(group===seqbus)fn()},Math.max(0,(t-ac.currentTime)*1000));seqTimers.push(id)};
  function pump(){
   if(group!==seqbus)return;
@@ -79,24 +80,24 @@ function linePlay(line,dur=[],opt={}){
     if(opt.loop){index=0;elapsed=0}else{clearInterval(runID);later(()=>{opt.complete?.();endLine()},at+.06);return}
    }
    let n=index,beatLen=dur[n]||1,ms=line[n],chord=Array.isArray(ms);
-   if(n<0)tick(at,n===-4,group);
+   if(n<0)tick(at,n===-(opt.beats||4),group);
    else{
-    if(opt.schedule)opt.schedule(n,at,dt,group);else if(chord)ms.forEach(m=>tone(m,at,dt*beatLen*.98,group,.16,true));else tone(ms,at,dt*beatLen*.96,group,.38,!!opt.clean);
-    if(opt.click)for(let j=0;j<beatLen;j++)if(Number.isInteger(elapsed+j))tick(at+dt*j,P.accent==='even'?(elapsed+j)%2===1:P.accent==='one'&&(elapsed+j)%4===0,group);
+    if(opt.schedule)opt.schedule(n,at,dt,group);else if(chord)ms.forEach(m=>tone(m,at,dt*beatLen*.98,group,.16,true));else if(!opt.ties?.includes(n-1))tone(ms,at,dt*(beatLen+(opt.ties?.includes(n)?dur[n+1]:0))*.96,group,.38,!!opt.clean);
+    if(opt.click)for(let j=0;j<beatLen;j++)if(Number.isInteger(elapsed+j))tick(at+dt*j,P.accent==='even'?(elapsed+j)%2===1:P.accent==='one'&&(elapsed+j)%(opt.beats||4)===0,group);
     elapsed+=beatLen;
    }
    later(()=>{clearMarks();if(!opt.noMark)document.querySelectorAll('[data-step="'+n+'"]'+(opt.cycle?'[data-cycle]':':not([data-cycle])')).forEach(x=>x.classList.add(x.tagName.toLowerCase()==='g'?'now':'hit'));
      if(opt.step)opt.step(n);if(opt.fret)document.querySelectorAll('[data-midi="'+ms+'"]').forEach(x=>x.classList.add('lit'));
-     if($('#countIn'))$('#countIn').textContent=n<0?'Entrada · '+(5+n):'';
+     if($('#countIn'))$('#countIn').textContent=n<0?'Entrada · '+(1+(opt.beats||4)+n):'';
    },at);
    at+=dt*beatLen;index++;
   }
  }
- opt.start?.(at+(opt.count?4:0)*dt,dt);runID=setInterval(pump,28);pump()
+ opt.start?.(at+(opt.count?(opt.beats||4):0)*dt,dt);runID=setInterval(pump,28);pump()
 }
 function stopDrone(){if(drone){let d=drone;fade(d.g);d.o.forEach(o=>o.stop(ac.currentTime+.2));drone=null}}
 function startDrone(m){
  audio();stopDrone();let g=bus(master),o=[];g.gain.value=.0001;g.gain.linearRampToValueAtTime(.105,ac.currentTime+.24);
- [1,2,3].forEach(k=>{let osc=ac.createOscillator(),amp=ac.createGain();osc.frequency.value=440*2**((m-69)/12)*k;amp.gain.value=1/k**2;osc.connect(amp).connect(g);osc.start();o.push(osc)});drone={g,o}
+ ([[1,2,3],[1],[1,1.5,2]][droneVoice]).forEach(k=>{let osc=ac.createOscillator(),amp=ac.createGain();osc.frequency.value=440*2**((m-69)/12)*k;amp.gain.value=1/k**2;osc.connect(amp).connect(g);osc.start();o.push(osc)});drone={g,o}
 }
 function silence(){stopMic();endLine();metroStop();stopDrone()}

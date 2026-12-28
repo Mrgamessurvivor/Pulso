@@ -10,7 +10,7 @@ function inspect(s){
 }
 const node=()=>({style:{},classList:{contains:()=>false,remove:noop,toggle:noop,add:noop},addEventListener:noop,showModal:noop,close:noop,
  get innerHTML(){return this.html||''},set innerHTML(t){this.html=t;inspect(t)}});
-let env={console,assert,window:{addEventListener:noop,scrollTo:noop},localStorage:{getItem:k=>saved[k],setItem:(k,v)=>saved[k]=v},
+let env={console,assert,performance:{now:()=>12345},window:{addEventListener:noop,scrollTo:noop},localStorage:{getItem:k=>saved[k],setItem:(k,v)=>saved[k]=v},
  document:{body:node(),addEventListener:noop,querySelector:s=>elements[s]??=node(),querySelectorAll:()=>[]},setTimeout:noop,clearTimeout:noop,setInterval:noop,clearInterval:noop};
 let ctx=vm.createContext(env);
 module.exports={env,ctx,elements,saved,noop};

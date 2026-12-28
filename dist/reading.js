@@ -8,12 +8,17 @@ function onPaper(m,k){
 }
 function paperNote(m,o={}){
  if(m===null)return {step:4,name:'—',acc:''};
+ if(o.f!=null){
+  let a=keyInfo(o.f),t=a.pitches.find(x=>x.p===pc(m))||{j:abc.indexOf(letters[pc(m)][0]),d:letters[pc(m)].length===1?0:-1};
+  if(o.spell?.[m])t=o.spell[m];
+  let j=t.j,d=t.d;return {step:((m-base[j]-d)/12-2)*7+j-4,name:pitchName(j,d),acc:glyph(d)}
+ }
  let keyOn=Number.isInteger(o.key),sharp=o.sharp&&pc(m)===8;
  let d=keyOn?onPaper(m,o.key):{step:staffStep(m)-(sharp?1:0),name:sharp?(P.letters?'G♯':'Sol♯'):nm(m),letter:sharp?'G♯':letters[pc(m)]};
  d.acc=d.letter.slice(1);return d
 }
 function newReading(k,level,bars){
- let root=rootM(k),pool=[];for(let n=28;n<=52;n++)if(scales.Mayor.includes(pc(n-k)))pool.push(n);
+ let root=rootM(k),pool=[];if(P.strings>=5&&root-12>=23&&Math.random()<.4)root-=12;for(let n=openStrings()[0];n<=(P.strings===6?60:55);n++)if(scales.Mayor.includes(pc(n-k)))pool.push(n);
  let i=pool.indexOf(root),line=[],dur=[];
  for(let b=0;b<bars;b++){
   let pattern=level===0?[1,1,1,1]:level===1?pick([[2,1,1],[1,1,2],[2,2],[1,1,1,1]]):pick([[.5,.5,1,1,1],[1,-1,.5,.5,1],[.5,.5,-1,.5,.5,1],[1,.5,.5,2]]);

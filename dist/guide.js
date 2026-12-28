@@ -27,9 +27,9 @@ const checkpoints=[
 ];
 function tempoButton(){return btn(`<span data-tempo>${P.bpm} BPM</span>`,'metronome()','light','metro')}
 function todayPanel(i){
- let a=Math.max(2,Math.round(P.goal*.2)),b=Math.max(2,Math.round(P.goal*.5)),m=P.goal-a-b;
+ let a=Math.max(1,Math.floor(P.goal*.2)),b=Math.max(2,Math.round(P.goal*.5)),m=P.goal-a-b;
  let cards=[['rhythm','Calienta el pulso',a,"go('rhythm')"],['book',course[i].name,b,`go('lesson',${i})`],['quiz',P.mistakes.length?'Repite tus errores':'Pon a prueba lo aprendido',m,P.mistakes.length?`begin('review')`:`begin('quick')`]];
- return `<section class="plan panel"><div class="spread"><h3>Tu sesión de ${P.goal} minutos</h3>${link('Ajustar','settings()')}</div><div class="planGrid">${cards.map(([ic,name,min,act])=>`<button class="row" onclick="${act}"><span class="mini">${ico(ic)}</span><span><small>${min} min</small><b>${name}</b></span></button>`).join('')}</div></section>`
+ return `<section class="plan panel"><div class="spread"><h3>Tu sesión de ${P.goal} minutos</h3>${link('Ajustar','settings()')}</div><div class="planGrid">${cards.map(([ic,name,min,act])=>`<button class="row" onclick="${act}"><span class="mini">${ico(ic)}</span><span><small>${min} min</small><b>${name}</b></span></button>`).join('')}</div><div class="spread planBottom"><small>Sugerencia · ${learningPlan()[0]}</small>${link('Empezar',learningPlan()[1])}</div></section>`
 }
 const intervalsDays=[1,3,7,14,30];
 function remember(q,yes,day=new Date()){
@@ -90,12 +90,12 @@ function helpView(){
  ...[['diatonic-modes','Modos diatónicos'],['ii-v-i','ii–V–I mayor y menor'],['jazz-voicings','Disposición de voces'],['swing-rhythms','Ritmo de swing'],['blues-harmony','Blues de doce compases']].map(([slug,title])=>['Open Music Theory',title,'https://viva.pressbooks.pub/openmusictheory/chapter/'+slug+'/']),
  ['Institute of Education Sciences','Recuperación activa y repaso espaciado · PDF','https://ies.ed.gov/ncee/wwc/Docs/PracticeGuide/20072004.pdf']
  ];
- return `<div class="stack"><section class="panel stack"><span class="tiny">Pulso · v2.0.0</span><h2>Una cosa a la vez</h2>
- <p>Empieza en Mi ruta. Escucha, di los nombres y toca despacio. La meta es repetir tres veces sin parar y con una sola cuerda sonando. Si no tienes el bajo cerca, trabaja el ritmo o el oído.</p>
+ return `<div class="stack"><section class="panel stack"><span class="tiny">Pulso · v3.0.0</span><h2>Una cosa a la vez</h2>
+ <p>Empieza en Mi ruta. Escucha, di los nombres y toca despacio. En Armaduras y escalas, prueba primero la regla del último sostenido y del penúltimo bemol. En Entrenar usa una serie sin límite antes de activar los destellos. En Academia hay 240 prácticas para aplicar las 24 lecciones. En el atril puedes imprimir y abrir tus propias partituras. La meta es repetir tres veces sin parar y con una sola cuerda sonando. Si no tienes el bajo cerca, trabaja el ritmo o el oído.</p>
  <div class="actions">${btn('Mi ruta',"go('route')",'primary','book')}${btn('Elegir bajo','settings()','light','gear')}</div>
  <details open><summary>Cómo leer las pistas</summary><p>La/3 significa cuerda La en el tercer traste. Sol/0 es Sol al aire. En los acordes, C, D, E, F, G, A y B equivalen a Do, Re, Mi, Fa, Sol, La y Si. Un ♯ sube un traste, un ♭ baja uno y ♮ devuelve la nota a su estado natural. Una barra en C/E pide tocar Mi en el bajo sobre Do mayor.</p></details>
- <details><summary>Cómo volver mañana</summary><p>Abre la misma copia en el mismo navegador. Tras acertar una pregunta de lección, Pulso propone recordarla al cabo de 1, 3, 7, 14 y 30 días si sigues acertando. Los fallos se repasan antes. Es un calendario orientativo.</p><p>Para cambiar de archivo o dispositivo, ve a Progreso, exporta tu copia y después impórtala en la nueva versión. Se admiten copias de Pulso 1.0.</p></details>
- <details><summary>Sonido, micrófono y teclas</summary><p>Si no escuchas nada, revisa el volumen de la app y la salida del dispositivo. Para el afinador usa una sola nota. Puedes elegir una interfaz como entrada y escuchar por auriculares. El audio del micrófono no se guarda. Esc detiene la práctica. En los quizzes usa 1 a 4 y en Ritmo usa Espacio.</p></details></section>
+ <details><summary>Cómo volver mañana</summary><p>Abre la misma copia en el mismo navegador. Tras acertar una pregunta de lección, Pulso propone recordarla al cabo de 1, 3, 7, 14 y 30 días si sigues acertando. Los fallos se repasan antes. Es un calendario orientativo.</p><p>Para cambiar de archivo o dispositivo, ve a Progreso, exporta tu copia y después impórtala en la nueva versión. Se admiten copias de Pulso 1, 2 y 3. Las grabaciones y los archivos importados no se incluyen en el JSON.</p></details>
+ <details><summary>Sonido, micrófono y teclas</summary><p>Si no escuchas nada, revisa el volumen de la app y la salida del dispositivo. Para el afinador usa una sola nota. Puedes elegir una interfaz como entrada y escuchar por auriculares. El afinador no graba audio. En Toca y escucha puedes grabar dos tomas temporales en memoria y descargarlas. Esc detiene la práctica. En los quizzes usa 1 a 4 y en Ritmo usa Espacio.</p></details></section>
  <section class="panel stack"><h2>Para profundizar</h2><p>Estas referencias en inglés orientaron los ejercicios. Solo necesitas conexión para abrirlas.</p>
  <div>${refs.map(([author,name,url])=>`<a href="${url}" rel="noopener noreferrer" target="_blank" class="item ref"><span class="mini">${ico('book')}</span><span><b>${name}</b><small>${author}</small></span></a>`).join('')}</div></section></div>`
 }

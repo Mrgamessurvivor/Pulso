@@ -51,9 +51,9 @@ function comboView(){
  let bars=bandData(),clip=bars.map((b,i)=>`<button class="barCard" data-band="${i}" onclick="listenBar(${i})"><span class="spread"><small>${pad(i+1)}</small><b>${b.chord}</b></span><strong>${b.labels.join(' ')}</strong><span class="barDots"><i></i><i></i><i></i><i></i></span></button>`);
  return `<div class="stack"><section class="panel stack"><div class="spread"><div class="actions">
  <label>Tónica${sel(keys.map((n,i)=>n+' · '+letters[i]),key,"changeKey(+this.value,mode)",'Tónica de la banda')}</label>
- <label>Progresión${sel(forms.map(f=>f[0]),formId,'formId=+this.value;refresh()','Progresión')}</label>
+ <label>Progresión${sel(forms.slice(0,P.lab.plan.length?5:4).map(f=>f[0]),formId,'formId=+this.value;refresh()','Progresión')}</label>
  <label>Línea de bajo${sel(bassChoices,bassStyle,'bassStyle=+this.value;refresh()','Línea de bajo')}</label></div>${tempoButton()}</div>
- <div class="spread"><span class="tiny">4/4 · ${bars.length} compases</span><span class="meta"><b id="countIn"></b><b id="bandStatus"></b></span></div>
+ ${bandOptions()}<div class="spread"><span class="tiny">4/4 · ${bars.length} compases</span><span class="meta"><b id="countIn"></b><b id="bandStatus"></b></span></div>
  <div class="barGrid">${clip.join('')}</div>
  <div class="actions">${transport('Tocar con la banda','playBand()')}${chip('Repetir',comboLoop,'comboLoop=!comboLoop;refresh()')}${chip('Swing',swingOn,'swingOn=!swingOn;refresh()')}${btn('Otro tono','changeKey((key+5)%12,mode)','light')}</div>
  <small>Pulsa un compás para escuchar su acorde. En la línea de bajo, cada raya alarga la nota anterior un pulso. La batería marca corcheas rectas o con swing.</small>
@@ -81,11 +81,7 @@ function playBand(){
   Object.keys(mix).forEach(k=>mix[k].gain.value=comboMix[k]/100)
  },
  schedule(n,at,dt){
-  let bar=bars[Math.floor(n/4)],j=n%4,held=[4,2,4,1][bassStyle];
-  if(!j)bar.voicing.forEach(m=>tone(m,at,dt*3.9,mix.keys,.135,true));
-  if(bar.line[j]!=null)tone(bar.line[j],at,dt*held*.91,mix.bass,.52);
-  if(!j||j===2)tone(35,at,.09,mix.drums,.3,true);
-  hat(at,j%2?.23:.14,mix.drums);hat(at+dt*(swingOn?2/3:.5),.09,mix.drums)
+  bandGroove(bars[Math.floor(n/4)],n,at,dt,mix)
  },step:bandStep,cleanup(){comboBus=null;bandStep(-1)}})
 }
 let compareMode=4,compareOpen=false;

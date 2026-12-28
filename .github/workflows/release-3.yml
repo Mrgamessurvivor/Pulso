@@ -1,0 +1,53 @@
+name: Publicar Pulso 3.0.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-3.yml', 'dist/**', '*.cjs', 'RELEASE.md']
+
+permissions:
+  contents: read
+
+jobs:
+  comprobar:
+    if: startsWith(github.event.head_commit.message, 'Verificar Pulso v3.0.0') || github.event.head_commit.message == 'Publicar Pulso v3.0.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Probar la aplicación en un documento aislado
+        run: |
+          node build.cjs
+          npm install --prefix "$RUNNER_TEMP/dom" --ignore-scripts --no-fund --no-audit --no-save jsdom@26.1.0
+          NODE_PATH="$RUNNER_TEMP/dom/node_modules" node dom-tests.cjs
+      - name: Verificar teoría musical, señales, datos y ejercicios
+        run: |
+          node check.cjs
+          node check-portable.cjs
+  publicar:
+    needs: comprobar
+    permissions:
+      contents: write
+    if: github.repository == 'Mrgamessurvivor/Pulso' && github.event.head_commit.message == 'Publicar Pulso v3.0.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Comprobar el curso y la copia portátil
+        run: |
+          node build.cjs
+          echo '767cb2d0737f505c8c32ccb22214e4917930cfe461bfb1e6c198f0100bd119d4  build/Pulso.html' | sha256sum --check
+          (cd build && sha256sum --check SHA256SUMS.txt)
+      - name: Publicar y verificar la entrega
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v3.0.0 build/Pulso.html build/SHA256SUMS.txt --target "$GITHUB_SHA" --title 'Pulso v3.0.0 · Armaduras a primera vista' --notes-file RELEASE.md --latest
+          gh release view v3.0.0 --json url,tagName,isDraft,isPrerelease,assets --jq '{url,tagName,isDraft,isPrerelease,assets:[.assets[]|{name,size,url}]}'
+          gh release download v3.0.0 --dir "$RUNNER_TEMP/entrega"
+          cmp build/Pulso.html "$RUNNER_TEMP/entrega/Pulso.html"
+          cmp build/SHA256SUMS.txt "$RUNNER_TEMP/entrega/SHA256SUMS.txt"
+          (cd "$RUNNER_TEMP/entrega" && sha256sum --check SHA256SUMS.txt)
