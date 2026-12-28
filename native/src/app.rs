@@ -325,7 +325,7 @@ impl App {
         self.stop();
         self.halt_mic();
         self.quiz = None;
-        self.update.panel = false;
+        self.update.close();
         self.page = i;
         self.entry = Instant::now();
         self.msg.clear();
@@ -1095,6 +1095,9 @@ impl App {
         if self.update.busy {
             return;
         }
+        if !matches!(k, "update" | "updates" | "shield") {
+            self.update.notice = false;
+        }
         if self.live && matches!(k, "tempo" | "line" | "metro" | "vol" | "cal" | "clearcal") {
             self.say("Detén la captura antes de cambiar el modelo o el tempo.");
             return;
@@ -1185,7 +1188,7 @@ impl App {
                 crate::install::confirm(include_str!("../../LICENSE"), 0);
             }
             "updates" => self.show_updates(),
-            "dismiss" => self.update.panel = false,
+            "dismiss" => self.update.close(),
             "shield" => {}
             "check" => self.check_updates(true),
             "auto" => {

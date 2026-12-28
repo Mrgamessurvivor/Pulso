@@ -70,7 +70,7 @@ impl Release {
         let a = v["assets"]
             .arr()
             .iter()
-            .find(|a| a["name"].s() == "Pulso-Setup.exe")
+            .find(|a| a["name"].s() == "Pulso-Setup.exe" && a["state"].s() == "uploaded")
             .ok_or(INVALID)?;
         let hash = a["digest"]
             .s()
@@ -265,7 +265,10 @@ enum Message {
 }
 #[derive(Default)]
 pub struct Updater {
-    pub available: Option<Release>,
+    available: Option<Release>,
+    // A passive announcement never captures a lesson's controls or keyboard.
+    pub notice: bool,
+    announced: Option<String>,
     pub busy: bool,
     pub panel: bool,
     pub status: String,
@@ -275,14 +278,45 @@ pub struct Updater {
     manual: bool,
 }
 impl Updater {
+    pub fn ready(&self) -> Option<&Release> {
+        self.available.as_ref().filter(|r| r.newer() && !self.busy)
+    }
+    pub fn close(&mut self) {
+        self.panel = false;
+        self.notice = false;
+    }
+    fn clear_offer(&mut self) {
+        self.available = None;
+        self.close();
+    }
+    fn checked(&mut self, r: Release) {
+        if r.newer() {
+            self.status = format!("Actualización disponible · v{}", r.version);
+            self.available = Some(r);
+        } else {
+            self.clear_offer();
+            self.status = format!("Pulso v{CURRENT} está al día.");
+        }
+    }
+    #[cfg(test)]
+    pub fn simulate(&mut self, version: &str) {
+        self.checked(Release {
+            version: version.into(),
+            hash: String::new(),
+            size: 0,
+        })
+    }
     pub fn cancel(&mut self) {
+        self.clear_offer();
         self.rx = None;
         self.busy = false
     }
 }
 impl App {
     pub fn auto_check(&mut self) {
-        if !self.p["manualUpdates"].yes()
+        if !self.update.panel
+            && !self.update.notice
+            && !self.p["manualUpdates"].yes()
             && self
                 .update
                 .last
@@ -296,6 +330,7 @@ impl App {
             return;
         }
         let (tx, rx) = mpsc::channel();
+        self.update.clear_offer();
         self.update.last = Some(Instant::now());
         self.update.manual = manual;
         self.update.status = "Consultando GitHub…".into();
@@ -305,14 +340,14 @@ impl App {
         });
     }
     pub fn request_update(&mut self) {
-        let Some(release) = self.update.available.clone() else {
-            self.check_updates(true);
+        let Some(release) = self.update.ready().cloned() else {
             return;
         };
         if self.update.rx.is_some() {
             return;
         }
-        if self.readonly || self.mic.is_some() || self.journal.is_some() || self.quiz.is_some() {
+        if self.update_blocked() {
+            self.update.close();
             self.say("Termina la ronda o la captura y guarda tu trabajo antes de actualizar.");
             return;
         }
@@ -333,7 +368,19 @@ impl App {
         } else {
             "\nLa copia portátil se conservará. Se abrirá la edición instalada para tu cuenta."
         };
-        if !files::confirm(self.window,&format!("¿Actualizar a Pulso v{} y reiniciar? Se guardará tu progreso y se verificará el instalador de GitHub antes de cerrar.{mode}{takes}",release.version)){return}
+        // The in-app prompt already names the version and the restart.
+        // Settings, portable installs and takes in memory need extra context.
+        let prompted = self.update.panel || self.update.notice;
+        self.update.close();
+        if !prompted || !takes.is_empty() || !is_installed {
+            let question=format!(
+                "¿Actualizar a Pulso v{} y reiniciar? Se guardará tu progreso y se verificará el instalador de GitHub antes de cerrar.{mode}{takes}",
+                release.version
+            );
+            if !files::confirm(self.window, &question) {
+                return;
+            }
+        }
         self.stop();
         self.persist();
         if data::save(&data::home(), &data::export(&self.p)).is_err() {
@@ -342,7 +389,7 @@ impl App {
         }
         let (tx, rx) = mpsc::channel();
         self.update.rx = Some(rx);
-        self.update.panel = false;
+        self.update.clear_offer();
         self.update.busy = true;
         self.update.manual = true;
         self.update.status = "Descargando y comprobando el instalador…".into();
@@ -356,6 +403,9 @@ impl App {
             return false;
         }
         self.auto_check();
+        self.receive_update()
+    }
+    fn receive_update(&mut self) -> bool {
         let Some(rx) = &self.update.rx else {
             return false;
         };
@@ -367,17 +417,7 @@ impl App {
         self.update.rx = None;
         self.update.busy = false;
         match message {
-            Ok(Message::Checked(r)) if r.newer() => {
-                self.update.status = format!("Actualización disponible · v{}", r.version);
-                self.update.available = Some(r);
-                if !self.update.panel && self.quiz.is_none() && self.mic.is_none() {
-                    self.say(self.update.status.clone())
-                }
-            }
-            Ok(Message::Checked(_)) => {
-                self.update.available = None;
-                self.update.status = format!("Pulso v{CURRENT} está al día.")
-            }
+            Ok(Message::Checked(r)) => self.update.checked(r),
             Ok(Message::Ready(r, path)) => match launch(&path, &r) {
                 Ok(()) => self.update.restart = true,
                 Err(e) => {
@@ -386,6 +426,7 @@ impl App {
                 }
             },
             Err(e) => {
+                self.update.clear_offer();
                 self.update.status = e.into();
                 if self.update.manual && !self.update.panel {
                     self.say(e)
@@ -394,120 +435,169 @@ impl App {
         }
         true
     }
+    fn update_blocked(&self) -> bool {
+        self.readonly
+            || self.mic.is_some()
+            || self.journal.is_some()
+            || self.quiz.is_some()
+            || self.play.is_some()
+            || self.drill.is_some()
+            || self.learn.is_some()
+    }
+    pub fn announce_update(&mut self) -> bool {
+        let Some(r) = self.update.ready() else {
+            return false;
+        };
+        if self.update.announced.as_deref() == Some(&r.version)
+            || self.update_blocked()
+            || self.menu.is_some()
+            || self.update.panel
+            || self.update.notice
+        {
+            return false;
+        }
+        self.update.announced = Some(r.version.clone());
+        self.update.notice = true;
+        true
+    }
     pub fn show_updates(&mut self) {
-        self.update.panel = !self.update.panel;
-        self.menu = None;
-        if self.update.panel && self.update.available.is_none() && !self.window.is_null() {
-            self.check_updates(true);
+        if self.update.panel || self.update.notice {
+            self.update.close();
+        } else if let Some(r) = self.update.ready() {
+            self.update.announced = Some(r.version.clone());
+            self.update.panel = true;
+            self.menu = None;
         }
     }
-    /// This overlay never navigates away from a lesson, recording or quiz.
-    pub fn update_button(&self, d: &mut Canvas) {
-        let open = self.update.panel;
-        let yellow = 0xffd54d;
-        let ready = self.update.available.as_ref();
-        let checking = self.update.rx.is_some() && !self.update.busy;
-        let hot = d.hit(1195, 18, 48, 46, ("updates", 0));
-        let bg = if hot && d.press {
-            0xe9ae27
-        } else if hot || open {
-            0xffe58b
-        } else {
-            yellow
+    // Keep pointer feedback under a passive prompt from leaking through it.
+    pub fn prompt_bounds(&self, d: &Canvas) -> Option<Hit> {
+        if !(self.update.notice || self.update.panel) || self.update.ready().is_none() {
+            return None;
+        }
+        let l = d.layout;
+        let corner = |x: f32, y: f32| {
+            l.logical(
+                l.x(1242) + (x * l.chrome()).round() as i32,
+                l.header + (y * l.chrome()).round() as i32,
+            )
         };
-        d.rect(1180, 26, 1, 30, 0, EDGE);
-        d.fit(1219, 41, |d| {
-            d.rect(1197, 20, 44, 42, 12, bg);
-            // Down arrow and tray in the same coordinate system as the button.
-            let shift = if hot && d.press { 1 } else { 0 };
-            let y = 31 + shift;
-            d.rect(1218, y, 3, 14, 1, INK);
-            d.line(1212, y + 8, 1219, y + 15, 2.6, INK);
-            d.line(1219, y + 15, 1226, y + 8, 2.6, INK);
-            d.rect(1208, 48, 22, 3, 1, INK);
-            d.rect(1208, 44, 3, 6, 1, INK);
-            d.rect(1227, 44, 3, 6, 1, INK);
-            if ready.is_some() {
-                d.dot(1238, 23, 15, 15, BG);
-                d.dot(1238, 23, 10, 10, GREEN);
+        let (x, y) = corner(-338., -5.);
+        let (right, bottom) = corner(0., 145.);
+        Some(Hit {
+            x,
+            y,
+            w: right - x,
+            h: bottom - y,
+            a: ("shield", 0),
+        })
+    }
+    pub fn update_button(&self, d: &mut Canvas) {
+        let Some(r) = self.update.ready() else { return };
+        let open = self.update.panel || self.update.notice;
+        let yellow = 0xffd54d;
+        if let Some(shield) = self.prompt_bounds(d) {
+            d.hits.push(shield);
+        }
+        d.chrome(1242, 40, |d| {
+            let hot = d.hit(-36, -19, 36, 38, ("updates", 0));
+            let bg = if hot && d.press {
+                0xe9ae27
+            } else if hot || open {
+                0xffe58b
+            } else {
+                yellow
+            };
+            d.rect(-33, -15, 30, 30, 8, bg);
+            d.line(-18, -8, -18, 2, 1.9, INK);
+            d.line(-23, -2, -18, 3, 1.9, INK);
+            d.line(-18, 3, -13, -2, 1.9, INK);
+            d.line(-25, 7, -11, 7, 1.9, INK);
+            d.line(-25, 4, -25, 8, 1.9, INK);
+            d.line(-11, 4, -11, 8, 1.9, INK);
+            if hot && !open && self.menu.is_none() {
+                d.rect(-168, 25, 168, 30, 7, SUB);
+                d.center(
+                    -165,
+                    25,
+                    162,
+                    30,
+                    format!("Actualizar a v{}", r.version),
+                    14,
+                    FG,
+                );
             }
         });
         if !open {
-            if hot && self.menu.is_none() {
-                let label = if let Some(r) = ready {
-                    format!("Actualizar a v{}", r.version)
-                } else {
-                    "Actualizaciones".into()
-                };
-                d.rect(1041, 71, 201, 36, 10, EDGE);
-                d.rect(1042, 72, 199, 34, 9, 0x242729);
-                d.center(1046, 72, 191, 34, label, 15, FG);
-            }
             return;
         }
-        let blocked =
-            self.readonly || self.mic.is_some() || self.journal.is_some() || self.quiz.is_some();
-        let disabled = ready.is_some() && blocked;
-        let body = if disabled {
-            if self.readonly {
-                "Revisa tu progreso antes de instalar la actualización.".to_owned()
-            } else {
-                "Termina la ronda o la captura y guarda tu trabajo antes de actualizar.".to_owned()
+        let blocked = self.update_blocked();
+        d.chrome(1242, 80, |d| {
+            d.rect(-338, -5, 338, 150, 13, 0x474a4d);
+            d.rect(-337, -4, 336, 148, 12, 0x202326);
+            d.label(-319, 6, 266, 28, "Hay una nueva actualización", 18, FG, 600);
+            let close = d.hit(-42, 2, 36, 34, ("updates", 1));
+            if close {
+                d.rect(-38, 5, 28, 28, 8, EDGE);
             }
-        } else if self.update.status == format!("Pulso v{CURRENT} está al día.") {
-            "Estás al día. Ya tienes la última versión.".to_owned()
-        } else if self.update.status.is_empty() {
-            "Comprueba si hay una versión nueva en GitHub.".to_owned()
-        } else {
-            self.update.status.clone()
-        };
-        d.rect(865, 78, 381, 221, 18, 0x090b0d);
-        d.rect(861, 72, 381, 221, 18, 0x44484b);
-        d.rect(862, 73, 379, 219, 17, 0x202326);
-        d.t(884, 91, 288, "Actualizaciones", 22, FG, true);
-        let close = d.hit(1184, 84, 42, 40, ("updates", 1));
-        d.rect(1188, 88, 34, 32, 10, if close { EDGE } else { SUB });
-        d.fit(1205, 104, |d| {
-            d.line(1200, 99, 1210, 109, 2., FG);
-            d.line(1200, 109, 1210, 99, 2., FG);
-        });
-        d.t(
-            885,
-            128,
-            335,
-            format!("Versión instalada   ·   {CURRENT}"),
-            15,
-            DIM,
-            false,
-        );
-        d.para(
-            885,
-            163,
-            331,
-            62,
-            body,
-            16,
-            if ready.is_some() && !disabled {
-                GREEN
+            d.line(-29, 14, -19, 24, 1.7, FG);
+            d.line(-29, 24, -19, 14, 1.7, FG);
+            if blocked {
+                let reason = if self.readonly {
+                    "Revisa tu progreso antes de actualizar."
+                } else {
+                    "Termina la práctica y guarda tu trabajo antes de actualizar."
+                };
+                d.para(
+                    -319,
+                    41,
+                    298,
+                    54,
+                    format!("Pulso v{}. {reason}", r.version),
+                    14,
+                    DIM,
+                );
+                d.btn(
+                    -191,
+                    95,
+                    172,
+                    34,
+                    "Volver a la práctica",
+                    ("dismiss", 0),
+                    SUB,
+                );
             } else {
-                FG
-            },
-        );
-        let (label, action, color) = if checking {
-            ("Consultando…", ("shield", 0), SUB)
-        } else if disabled {
-            ("Volver a la práctica", ("updates", 1), SUB)
-        } else if ready.is_some() {
-            ("Actualizar y reiniciar", ("update", 0), yellow)
-        } else {
-            ("Buscar actualizaciones", ("check", 0), yellow)
-        };
-        if checking {
-            d.rect(884, 229, 335, 43, 11, SUB);
-            d.center(884, 229, 335, 43, label, 16, DIM);
-        } else {
-            d.btn(884, 229, 335, 43, label, action, color);
-        }
+                d.label(
+                    -319,
+                    35,
+                    306,
+                    24,
+                    &format!("¿Deseas actualizar Pulso a la versión {}?", r.version),
+                    15,
+                    FG,
+                    400,
+                );
+                d.label(
+                    -319,
+                    59,
+                    305,
+                    22,
+                    "Tu progreso se guardará antes de reiniciar.",
+                    14,
+                    DIM,
+                    400,
+                );
+                d.btn(-319, 95, 111, 34, "Más tarde", ("dismiss", 0), SUB);
+                d.btn(
+                    -199,
+                    95,
+                    180,
+                    34,
+                    "Actualizar y reiniciar",
+                    ("update", 0),
+                    yellow,
+                );
+            }
+        });
     }
     pub fn update_controls(&self, d: &mut Canvas) {
         d.card(257, 496, 985, 134);
@@ -546,7 +636,7 @@ impl App {
             ("auto", 0),
             SUB,
         );
-        if self.update.available.is_some() {
+        if self.update.ready().is_some() {
             d.btn(
                 879,
                 562,
@@ -611,11 +701,27 @@ mod tests {
         );
     }
     #[test]
+    fn failed_checks_clear_old_offers() {
+        let mut app = App::new(data::fresh());
+        app.readonly = false;
+        for (i, reason) in [FAILED, INVALID, CORRUPT].into_iter().enumerate() {
+            app.update.simulate(&format!("5.1.{i}"));
+            assert!(app.announce_update());
+            let (tx, rx) = mpsc::channel();
+            app.update.rx = Some(rx);
+            tx.send(Err(reason)).unwrap();
+            assert!(app.receive_update());
+            assert!(app.update.ready().is_none() && !app.update.panel && !app.update.notice);
+            assert!(!app.announce_update() && !app.update.busy);
+            assert_eq!(app.update.status, reason);
+        }
+    }
+    #[test]
     fn verified_assets() {
         let mut sample = vec![7; 2048];
         sample[..2].copy_from_slice(b"MZ");
         let hash = digest(&sample).unwrap();
-        let sample_json=r#"{"tag_name":"v5.10.1","draft":false,"prerelease":false,"assets":[{"size":2048,"name":"Pulso-Setup.exe","digest":"sha256:HASH","browser_download_url":"https://github.com/Mrgamessurvivor/Pulso/releases/download/v5.10.1/Pulso-Setup.exe"}]}"#.replace("HASH",&hash);
+        let sample_json=r#"{"tag_name":"v5.10.1","draft":false,"prerelease":false,"assets":[{"size":2048,"state":"uploaded","name":"Pulso-Setup.exe","digest":"sha256:HASH","browser_download_url":"https://github.com/Mrgamessurvivor/Pulso/releases/download/v5.10.1/Pulso-Setup.exe"}]}"#.replace("HASH",&hash);
         let r = Release::parse(sample_json.as_bytes()).unwrap();
         assert!(r.newer());
         r.verify(&sample).unwrap();
@@ -624,6 +730,7 @@ mod tests {
         assert!(r.verify(&sample[..1024]).is_err());
         for change in [
             sample_json.replace("false", "true"),
+            sample_json.replace("uploaded", "new"),
             sample_json.replace("github.com", "localhost"),
             sample_json.replace("v5.10.1", "v5.10.1-beta"),
             sample_json.replace("sha256:", ""),

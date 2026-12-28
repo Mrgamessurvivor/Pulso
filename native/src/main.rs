@@ -41,7 +41,7 @@ impl State {
         self.target(self.c.cursor).map(|b| b.a)
     }
     fn point(&self, x: i32, y: i32) -> (i32, i32) {
-        paint::Layout::new(self.c.w, self.c.h).logical(x, y)
+        self.c.layout.logical(x, y)
     }
     fn track(&mut self, l: isize) {
         self.c.cursor = self.point(l as i16 as i32, (l >> 16) as i16 as i32)
@@ -73,35 +73,36 @@ impl State {
         [old, now]
     }
     unsafe fn repaint_hover(&mut self, h: HWND, old: Option<Hit>) {
-        let frame = RECT {
-            left: 0,
-            top: 0,
-            right: self.c.w,
-            bottom: self.c.h,
-        };
         for hit in self.hover_damage(old).into_iter().flatten() {
-            if !matches!(hit.a.0, "shield" | "dismiss") {
-                InvalidateRect(h, &paint::damage(frame, hit), 0);
+            if !matches!(hit.a, ("shield", _) | ("dismiss", -1)) {
+                InvalidateRect(h, &paint::damage(self.c.layout, hit), 0);
             }
         }
     }
     fn render_frame(&mut self, frame: RECT, dirty: RECT) {
         let width = frame.right - frame.left;
         let height = frame.bottom - frame.top;
-        if width != self.c.w || height != self.c.h {
+        let dpi = if self.app.window.is_null() {
+            self.c.layout.dpi
+        } else {
+            unsafe { GetDpiForWindow(self.app.window) }
+        };
+        if width != self.c.w || height != self.c.h || dpi != self.c.layout.dpi {
             let mut next = Canvas::screen(width, height);
+            next.layout = paint::Layout::at_dpi(width, height, dpi);
             next.focus = self.c.focus;
             next.press = self.c.press;
             if self.tracking && !self.app.window.is_null() {
                 unsafe {
                     let mut p = POINT::default();
                     if GetCursorPos(&mut p) != 0 && ScreenToClient(self.app.window, &mut p) != 0 {
-                        next.cursor = paint::Layout::new(width, height).logical(p.x, p.y);
+                        next.cursor = next.layout.logical(p.x, p.y);
                     }
                 }
             }
             self.c = next;
-        } else if paint::nav_only(frame, dirty) && self.app.refresh_navigation(&mut self.c) {
+        } else if paint::nav_only(self.c.layout, dirty) && self.app.refresh_navigation(&mut self.c)
+        {
             return;
         }
         self.app.render(&mut self.c, &self.art);
@@ -122,6 +123,23 @@ impl State {
     unsafe fn key(&mut self, code: u16) -> bool {
         if self.app.update.busy {
             return true;
+        }
+        if self.app.update.notice {
+            match code {
+                VK_ESCAPE => {
+                    self.act(("dismiss", 0));
+                    return true;
+                }
+                VK_TAB => {
+                    // Enter the prompt deliberately. Start on the safe choice.
+                    self.app.update.notice = false;
+                    self.app.update.panel = true;
+                    self.c.focus = 4;
+                    self.c.hits.clear();
+                    return true;
+                }
+                _ => {}
+            }
         }
         if self.app.update.panel {
             // Slots 0 and 1 are pointer shields, not keyboard controls.
@@ -323,7 +341,7 @@ impl State {
                 let hot = GetCursorPos(&mut p) != 0
                     && ScreenToClient(h, &mut p) != 0
                     && self.target(self.point(p.x, p.y)).is_some_and(|b| {
-                        !matches!(b.a, ("choose", -1) | ("dismiss", _) | ("shield", _))
+                        !matches!(b.a, ("choose", -1) | ("dismiss", -1) | ("shield", _))
                     });
                 SetCursor(LoadCursorW(
                     null_mut(),
@@ -395,7 +413,16 @@ impl State {
             }
             MM_MIM_DATA => self.app.cc(l as usize),
             WM_TIMER => {
-                let dirty = self.app.tick();
+                let mut dirty = self.app.tick();
+                if self.app.update.ready().is_some()
+                    && self.down.is_none()
+                    && self.c.focus == usize::MAX
+                    && !self.c.press
+                    && !self.app.update.restart
+                    && IsIconic(h) == 0
+                {
+                    dirty |= self.app.announce_update();
+                }
                 if self.app.update.restart {
                     self.app.stop();
                     self.app.halt_mic();

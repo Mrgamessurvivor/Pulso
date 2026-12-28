@@ -139,11 +139,12 @@ fn selector() {
         for k in 1..=6 {
             a.act(("menu", 0));
             render(&mut d, &a, &art, "selector");
+            let row = d.hits.iter().find(|h| h.a == ("choose", k)).unwrap();
             let h = d
                 .hits
                 .iter()
                 .rev()
-                .find(|h| h.has((339, 177 + 37 * k)))
+                .find(|h| h.has((row.x + row.w / 2, row.y + row.h / 2)))
                 .unwrap();
             assert_eq!(h.a, ("choose", k));
             a.act(h.a);
@@ -260,10 +261,13 @@ fn hover_step(
     s.c.cursor = point;
     let delta = s.hover_damage(old);
     for hit in delta.into_iter().flatten() {
-        let dirty = paint::damage(frame, hit);
+        if matches!(hit.a, ("shield", _) | ("dismiss", -1)) {
+            continue;
+        }
+        let dirty = paint::damage(s.c.layout, hit);
         assert!((dirty.right - dirty.left) * (dirty.bottom - dirty.top) < screen.w * screen.h / 16);
         if nav {
-            assert!(paint::nav_only(frame, dirty));
+            assert!(paint::nav_only(s.c.layout, dirty));
         }
         s.render_frame(frame, dirty);
         unsafe {
@@ -329,7 +333,7 @@ fn sidebar_hover_matches_full_frame() {
                 &screen,
                 &mut reference,
                 frame,
-                (h.x + 35, h.y + 18),
+                (h.x + 35, h.y + h.h / 2),
                 true,
             );
             let prior = s.target(s.c.cursor);
@@ -360,12 +364,18 @@ fn selector_hover_matches_full_frame() {
             paint::present(screen.dc, s.c.dc, client);
         }
         for i in [1, 2, 3, 4, 5, 6, 0] {
+            let row =
+                s.c.hits
+                    .iter()
+                    .find(|h| h.a == ("choose", i))
+                    .copied()
+                    .unwrap();
             hover_step(
                 &mut s,
                 &screen,
                 &mut reference,
                 frame,
-                (303, 185 + 37 * i),
+                (row.x + row.w / 2, row.y + row.h / 2),
                 false,
             );
         }
@@ -398,7 +408,7 @@ fn resize_and_click_each_page() {
             assert_eq!((s.c.w, s.c.h), (w, h));
             for target in &s.c.hits {
                 let x = map.x(target.x + target.w / 2);
-                let y = (target.y + target.h / 2) * h / SCREEN_H;
+                let y = map.y(target.y + target.h / 2);
                 let point = s.point(x, y);
                 assert!(target.has(point), "{w}x{h} page {page} {:?}", target.a);
                 if matches!(target.a.0, "fifth" | "release" | "menu") || target.x < 221 {
@@ -416,7 +426,7 @@ fn resize_and_click_each_page() {
                 assert_eq!(dots.len(), 12);
                 let center = |i: usize| {
                     let b = dots[i];
-                    (map.x(b.x + b.w / 2), (b.y + b.h / 2) * h / SCREEN_H)
+                    (map.x(b.x + b.w / 2), map.y(b.y + b.h / 2))
                 };
                 let dx = center(3).0 - center(9).0;
                 let dy = center(6).1 - center(0).1;
@@ -439,21 +449,45 @@ fn yellow_update_button() {
         let layout = paint::Layout::new(w, h);
         for page in 0..16 {
             s.app.go(page);
-            s.app.update.status = format!("Pulso v{} está al día.", env!("CARGO_PKG_VERSION"));
+            s.app.update.simulate("4.0.1");
             s.c.cursor = (-1, -1);
             s.render_frame(client, client);
-            s.c.cursor = s.point(layout.x(1219), 41 * h / SCREEN_H);
+            assert!(!s.c.hits.iter().any(|h| h.a.0 == "updates"));
+            s.app.update.simulate("4.1.0");
+            s.render_frame(client, client);
+            s.c.cursor = s.point(
+                layout.x(1242) - (18. * layout.chrome()).round() as i32,
+                layout.y(40),
+            );
             assert_eq!(s.hit(), Some(("updates", 0)));
             s.act(s.hit().unwrap());
             assert!(s.app.update.panel);
             s.render_frame(client, client);
-            assert_eq!(s.target((89, 146)).unwrap().a, ("dismiss", 0));
-            assert_eq!(s.target((1043, 149)).unwrap().a, ("shield", 0));
-            assert_eq!(s.target((974, 246)).unwrap().a, ("check", 0));
-            assert_eq!(s.target((1204, 101)).unwrap().a, ("updates", 1));
-            if w == 1280 && page == 0 {
+            assert_eq!(s.target((89, 146)).unwrap().a, ("dismiss", -1));
+            for (x, y, action) in [
+                (125, 70, ("shield", 0)),
+                (100, 111, ("update", 0)),
+                (25, 19, ("updates", 1)),
+                (277, 110, ("dismiss", 0)),
+            ] {
+                let point = s.point(
+                    layout.x(1242) - (x as f32 * layout.chrome()) as i32,
+                    layout.header + (y as f32 * layout.chrome()) as i32,
+                );
+                assert_eq!(s.target(point).unwrap().a, action);
+            }
+            if page == 0 && matches!(w, 1280 | 840) {
                 s.c.cursor = (-1, -1);
-                render(&mut s.c, &s.app, &s.art, "update-panel");
+                render(
+                    &mut s.c,
+                    &s.app,
+                    &s.art,
+                    if w == 1280 {
+                        "update-panel"
+                    } else {
+                        "mini-panel"
+                    },
+                );
             }
             if page % 2 == 0 {
                 s.act(("dismiss", 0));
@@ -493,11 +527,143 @@ fn update_tooltip_leaves_no_trace() {
         right: 1280,
         bottom: 840,
     };
+    s.app.update.simulate("4.1.0");
     s.render_frame(client, client);
     unsafe {
         paint::present(screen.dc, s.c.dc, client);
     }
-    for point in [(1210, 30), (1136, 41), (1220, 40), (-1, -1)] {
+    for point in [(1225, 30), (1175, 41), (1220, 40), (-1, -1)] {
         hover_step(&mut s, &screen, &mut full, client, point, false);
     }
+}
+
+#[test]
+fn one_prompt_per_release_and_no_false_updates() {
+    let mut s = hover_state(1280, 840);
+    for v in [
+        env!("CARGO_PKG_VERSION"),
+        "3.10.14",
+        "4.1.0-rc",
+        "malformed",
+    ] {
+        s.app.update.simulate(v);
+        s.act(("updates", 0));
+        s.app.render(&mut s.c, &s.art);
+        assert!(!s.app.update.panel && !s.app.announce_update());
+        assert!(!s
+            .c
+            .hits
+            .iter()
+            .any(|h| matches!(h.a.0, "update" | "updates")));
+    }
+    s.app.update.simulate("4.1.0");
+    s.app.go(4);
+    s.app.begin(0);
+    assert!(!s.app.announce_update());
+    s.app.go(0);
+    s.app.journal = Some(String::new());
+    assert!(!s.app.announce_update());
+    s.app.journal = None;
+    s.app.menu = Some(1);
+    assert!(!s.app.announce_update());
+    s.app.menu = None;
+    assert!(s.app.announce_update());
+    s.app.render(&mut s.c, &s.art);
+    assert!(s.c.hits.iter().any(|h| h.a == ("continue", 0)));
+    assert!(s.c.hits.iter().any(|h| h.a == ("update", 0)));
+    s.act(("dismiss", 0));
+    s.app.update.simulate("4.1.0");
+    assert!(!s.app.announce_update() && !s.app.update.notice);
+    assert!(s.app.update.ready().is_some());
+    s.app.update.simulate("4.1.1");
+    assert!(s.app.announce_update());
+    unsafe {
+        s.key(VK_TAB);
+        s.app.render(&mut s.c, &s.art);
+        assert_eq!(s.c.hits[s.c.focus].a, ("dismiss", 0));
+        s.key(VK_ESCAPE);
+    }
+    assert!(!s.app.update.notice && !s.app.announce_update());
+    s.app.update.cancel();
+    assert!(s.app.update.ready().is_none());
+    s.app.go(14);
+    s.app.render(&mut s.c, &s.art);
+    assert!(s.c.hits.iter().any(|h| h.a == ("check", 0)));
+}
+
+#[test]
+fn compact_controls_follow_dpi() {
+    for (w, h, dpi) in [
+        (840, 528, 96),
+        (1024, 600, 120),
+        (900, 1100, 144),
+        (1280, 840, 96),
+        (1920, 1017, 120),
+        (2560, 1368, 96),
+        (2560, 1368, 144),
+        (3840, 2060, 192),
+        (3440, 1152, 96),
+    ] {
+        let mut s = hover_state(w, h);
+        let l = paint::Layout::at_dpi(w, h, dpi);
+        s.c.layout = l;
+        assert!(l.side <= 224 * dpi as i32 / 96 && l.side * 100 <= 18 * w);
+        s.app.update.simulate("4.1.0");
+        s.app.go(5);
+        s.app.render(&mut s.c, &s.art);
+        let controls = &s.c.hits[..app::PAGES.len() + 5];
+        for (i, a) in controls.iter().enumerate() {
+            assert!(a.w > 0 && a.h > 0);
+            let point = s.point(l.x(a.x + a.w / 2), l.y(a.y + a.h / 2));
+            assert_eq!(s.target(point).unwrap().a, a.a);
+            for b in &controls[i + 1..] {
+                assert!(
+                    a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y,
+                    "{a:?} {b:?}"
+                );
+            }
+        }
+        let icon = s.c.hits.iter().find(|b| b.a.0 == "updates").unwrap();
+        let pixels = l.x(icon.x + icon.w) - l.x(icon.x);
+        assert!((25..=(44 * dpi as i32 / 96)).contains(&pixels));
+        if w == 2560 && dpi == 96 {
+            s.app.go(0);
+            assert!(s.app.announce_update());
+            render(&mut s.c, &s.app, &s.art, "desktop-notice");
+        }
+    }
+}
+
+#[test]
+fn prompt_hover_never_highlights_controls_behind_it() {
+    let frame = RECT {
+        left: 0,
+        top: 0,
+        right: 1280,
+        bottom: 840,
+    };
+    let mut s = hover_state(1280, 840);
+    let screen = Canvas::screen(1280, 840);
+    let mut full = Canvas::screen(1280, 840);
+    s.app.go(5);
+    s.app.update.simulate("4.1.0");
+    assert!(s.app.announce_update());
+    s.render_frame(frame, frame);
+    unsafe {
+        paint::present(screen.dc, s.c.dc, frame);
+    }
+    let controls = s.c.hits.clone();
+    for act in [
+        ("updates", 1),
+        ("dismiss", 0),
+        ("update", 0),
+        ("shield", 0),
+        ("menu", 0),
+    ] {
+        let b = controls.iter().find(|b| b.a == act).unwrap();
+        let p = (b.x + b.w / 2, b.y + b.h / 2);
+        assert_eq!(s.target(p).unwrap().a, act);
+        hover_step(&mut s, &screen, &mut full, frame, p, false);
+    }
+    hover_step(&mut s, &screen, &mut full, frame, (-1, -1), false);
 }

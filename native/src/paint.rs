@@ -7,28 +7,51 @@ const MAIN_W: i32 = 1280 - SIDE_END;
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
     pub side: i32,
+    pub header: i32,
+    pub dpi: u32,
     pub w: i32,
     pub h: i32,
 }
 impl Layout {
     pub fn new(w: i32, h: i32) -> Self {
-        // Keep the menu readable but put extra width into the lesson.
-        let side = (w * SIDE_END / 1280).min(h * 235 / SCREEN_H).max(1);
-        Self { side, w, h }
+        Self::at_dpi(w, h, 96)
     }
-    pub fn sx(self, nav: bool) -> f32 {
-        if nav {
-            self.side as f32 / SIDE_END as f32
-        } else {
-            (self.w - self.side) as f32 / MAIN_W as f32
+    pub fn at_dpi(w: i32, h: i32, dpi: u32) -> Self {
+        // Size navigation in device-independent pixels. A wider lesson should
+        // not make a button grow indefinitely on a desktop or ultrawide.
+        let density = dpi.max(96) as f32 / 96.;
+        let preferred = (166. * density + h as f32 / 30.).min(224. * density);
+        let side = (preferred.round() as i32)
+            .min(w * 18 / 100)
+            .min(h * 29 / 100)
+            .max(1);
+        let header = (side * 68 / 194).min(h / 9).max(1);
+        Self {
+            side,
+            header,
+            dpi,
+            w,
+            h,
         }
     }
-    pub fn origin(self, nav: bool) -> f32 {
-        if nav {
-            0.
+    pub fn chrome(self) -> f32 {
+        self.side as f32 / 194.
+    }
+    pub fn sy(self) -> f32 {
+        (self.h - self.header).max(1) as f32 / (SCREEN_H - 80) as f32
+    }
+    pub fn y(self, y: i32) -> i32 {
+        if y < 80 {
+            y * self.header / 80
         } else {
-            self.side as f32 - SIDE_END as f32 * self.sx(false)
+            self.header + (y - 80) * (self.h - self.header) / (SCREEN_H - 80)
         }
+    }
+    pub fn sx(self) -> f32 {
+        (self.w - self.side) as f32 / MAIN_W as f32
+    }
+    pub fn origin(self) -> f32 {
+        self.side as f32 - SIDE_END as f32 * self.sx()
     }
     pub fn x(self, x: i32) -> i32 {
         if x <= SIDE_END {
@@ -46,43 +69,40 @@ impl Layout {
         } else {
             SIDE_END + (x - self.side) * MAIN_W / (self.w - self.side).max(1)
         };
-        (u, y * SCREEN_H / self.h)
+        let v = if y < self.header {
+            y * 80 / self.header
+        } else {
+            80 + (y - self.header) * (SCREEN_H - 80) / (self.h - self.header).max(1)
+        };
+        (u, v)
     }
 }
 
-pub fn damage(frame: RECT, hit: Hit) -> RECT {
-    let l = Layout::new(frame.right, frame.bottom);
-    // Include the label below the update button, also when the pointer leaves.
-    let hit = if hit.a == ("updates", 0) {
-        Hit {
-            x: 1041,
-            y: 13,
-            w: 210,
-            h: 97,
-            ..hit
-        }
-    } else {
-        hit
-    };
+pub fn damage(l: Layout, hit: Hit) -> RECT {
+    // Include the floating version label on both entry and exit.
+    if hit.a == ("updates", 0) {
+        return RECT {
+            left: (l.x(1242) - (180. * l.chrome()).ceil() as i32).max(0),
+            top: 0,
+            right: l.w,
+            bottom: (l.header + (36. * l.chrome()).ceil() as i32).min(l.h),
+        };
+    }
     let pad = match hit.a.0 {
-        "go" if hit.x == 13 => 3,
+        "go" if hit.x < SIDE_END => 3,
         "note" => 30,
         _ => 10,
     };
     RECT {
         left: l.x((hit.x - pad).max(0)),
-        top: (hit.y - pad).max(0) * l.h / SCREEN_H,
+        top: l.y((hit.y - pad).max(0)),
         right: (l.x((hit.x + hit.w + pad).min(1280)) + 1).min(l.w),
-        bottom: ((hit.y + hit.h + pad).min(SCREEN_H) * l.h + SCREEN_H - 1) / SCREEN_H,
+        bottom: (l.y((hit.y + hit.h + pad).min(SCREEN_H)) + 1).min(l.h),
     }
 }
 
-pub fn nav_only(frame: RECT, dirty: RECT) -> bool {
-    let l = Layout::new(frame.right, frame.bottom);
-    dirty.left >= l.x(6)
-        && dirty.right <= l.x(215)
-        && dirty.top >= 86 * l.h / SCREEN_H
-        && dirty.bottom <= 760 * l.h / SCREEN_H
+pub fn nav_only(l: Layout, dirty: RECT) -> bool {
+    dirty.left >= l.x(4) && dirty.right <= l.x(217) && dirty.top >= l.header && dirty.bottom <= l.h
 }
 
 // BeginPaint clips the blit to the union of invalidated controls. The entire

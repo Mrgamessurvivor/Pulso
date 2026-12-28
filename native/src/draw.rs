@@ -94,7 +94,7 @@ pub const RELEASE: &str = concat!(
     env!("CARGO_PKG_VERSION")
 );
 pub struct Canvas {
-    units: i32,
+    pub layout: crate::paint::Layout,
     pub dc: HDC,
     g: *mut GpGraphics,
     bmp: HBITMAP,
@@ -146,7 +146,7 @@ impl Canvas {
                 g,
                 bmp,
                 old,
-                units,
+                layout: crate::paint::Layout::new(w, h),
                 bits: bits.cast(),
                 w,
                 h,
@@ -164,14 +164,25 @@ impl Canvas {
             }
         }
     }
-    pub fn sidebar(&mut self, side: bool) {
-        let layout = crate::paint::Layout::new(self.w, self.h);
+    pub fn lesson(&mut self) {
+        let layout = self.layout;
         self.transform(
-            layout.sx(side),
-            self.h as f32 / self.units as f32,
-            layout.origin(side),
-            0.,
+            layout.sx(),
+            layout.sy(),
+            layout.origin(),
+            layout.header as f32 - 80. * layout.sy(),
         );
+    }
+    // Anchor compact controls in the same coordinate system as each lesson.
+    // Local hits are mapped back to logical coordinates, as for musical diagrams.
+    pub fn chrome(&mut self, x: i32, y: i32, draw: impl FnOnce(&mut Self)) {
+        let (sx, sy, ox, oy, local) = (self.s, self.sy, self.ox, self.oy, self.local);
+        let l = self.layout;
+        self.transform(l.chrome(), l.chrome(), l.x(x) as f32, l.y(y) as f32);
+        self.local = true;
+        draw(self);
+        self.local = local;
+        self.transform(sx, sy, ox, oy);
     }
     fn transform(&mut self, s: f32, sy: f32, ox: f32, oy: f32) {
         self.s = s;
@@ -432,6 +443,29 @@ impl Canvas {
             DT_WORDBREAK | DT_END_ELLIPSIS,
         )
     }
+    pub fn label(
+        &mut self,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        txt: &str,
+        sz: i32,
+        c: u32,
+        weight: i32,
+    ) {
+        self.text(
+            x,
+            y,
+            w,
+            h,
+            txt,
+            sz,
+            c,
+            weight,
+            DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS,
+        );
+    }
     pub fn center(
         &mut self,
         x: i32,
@@ -469,7 +503,7 @@ impl Canvas {
     }
     pub fn hit(&mut self, x: i32, y: i32, w: i32, h: i32, a: Act) -> bool {
         let k = if self.local {
-            let layout = crate::paint::Layout::new(self.w, self.h);
+            let layout = self.layout;
             let convert = |x: i32, y: i32| {
                 layout.logical(
                     (self.ox + x as f32 * self.s).round() as i32,
@@ -519,21 +553,13 @@ impl Canvas {
     }
     pub fn finish(&mut self) {
         if let Some(k) = self.hits.get(self.focus).copied() {
-            let side = k.x < 221;
-            if side {
-                self.sidebar(true);
-            }
-            self.line(
-                k.x + 4,
-                k.y + k.h + 2,
-                k.x + k.w - 4,
-                k.y + k.h + 2,
-                2.,
-                ICE,
-            );
-            if side {
-                self.sidebar(false);
-            }
+            let l = self.layout;
+            let p = |d: &mut Self| {
+                let scale = l.chrome();
+                let w = ((l.x(k.x + k.w) - l.x(k.x)) as f32 / scale).round() as i32;
+                d.line(3, 2, w - 3, 2, 2., ICE);
+            };
+            self.chrome(k.x, k.y + k.h, p);
         }
     }
 }
