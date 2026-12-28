@@ -52,6 +52,18 @@ impl Layout {
 
 pub fn damage(frame: RECT, hit: Hit) -> RECT {
     let l = Layout::new(frame.right, frame.bottom);
+    // Include the label below the update button, also when the pointer leaves.
+    let hit = if hit.a == ("updates", 0) {
+        Hit {
+            x: 1041,
+            y: 13,
+            w: 210,
+            h: 97,
+            ..hit
+        }
+    } else {
+        hit
+    };
     let pad = match hit.a.0 {
         "go" if hit.x == 13 => 3,
         "note" => 30,

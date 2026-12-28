@@ -267,6 +267,7 @@ enum Message {
 pub struct Updater {
     pub available: Option<Release>,
     pub busy: bool,
+    pub panel: bool,
     pub status: String,
     pub restart: bool,
     rx: Option<Receiver<Answer<Message>>>,
@@ -341,6 +342,7 @@ impl App {
         }
         let (tx, rx) = mpsc::channel();
         self.update.rx = Some(rx);
+        self.update.panel = false;
         self.update.busy = true;
         self.update.manual = true;
         self.update.status = "Descargando y comprobando el instalador…".into();
@@ -368,7 +370,9 @@ impl App {
             Ok(Message::Checked(r)) if r.newer() => {
                 self.update.status = format!("Actualización disponible · v{}", r.version);
                 self.update.available = Some(r);
-                self.say(self.update.status.clone())
+                if !self.update.panel && self.quiz.is_none() && self.mic.is_none() {
+                    self.say(self.update.status.clone())
+                }
             }
             Ok(Message::Checked(_)) => {
                 self.update.available = None;
@@ -383,12 +387,127 @@ impl App {
             },
             Err(e) => {
                 self.update.status = e.into();
-                if self.update.manual {
+                if self.update.manual && !self.update.panel {
                     self.say(e)
                 }
             }
         }
         true
+    }
+    pub fn show_updates(&mut self) {
+        self.update.panel = !self.update.panel;
+        self.menu = None;
+        if self.update.panel && self.update.available.is_none() && !self.window.is_null() {
+            self.check_updates(true);
+        }
+    }
+    /// This overlay never navigates away from a lesson, recording or quiz.
+    pub fn update_button(&self, d: &mut Canvas) {
+        let open = self.update.panel;
+        let yellow = 0xffd54d;
+        let ready = self.update.available.as_ref();
+        let checking = self.update.rx.is_some() && !self.update.busy;
+        let hot = d.hit(1195, 18, 48, 46, ("updates", 0));
+        let bg = if hot && d.press {
+            0xe9ae27
+        } else if hot || open {
+            0xffe58b
+        } else {
+            yellow
+        };
+        d.rect(1180, 26, 1, 30, 0, EDGE);
+        d.fit(1219, 41, |d| {
+            d.rect(1197, 20, 44, 42, 12, bg);
+            // Down arrow and tray in the same coordinate system as the button.
+            let shift = if hot && d.press { 1 } else { 0 };
+            let y = 31 + shift;
+            d.rect(1218, y, 3, 14, 1, INK);
+            d.line(1212, y + 8, 1219, y + 15, 2.6, INK);
+            d.line(1219, y + 15, 1226, y + 8, 2.6, INK);
+            d.rect(1208, 48, 22, 3, 1, INK);
+            d.rect(1208, 44, 3, 6, 1, INK);
+            d.rect(1227, 44, 3, 6, 1, INK);
+            if ready.is_some() {
+                d.dot(1238, 23, 15, 15, BG);
+                d.dot(1238, 23, 10, 10, GREEN);
+            }
+        });
+        if !open {
+            if hot && self.menu.is_none() {
+                let label = if let Some(r) = ready {
+                    format!("Actualizar a v{}", r.version)
+                } else {
+                    "Actualizaciones".into()
+                };
+                d.rect(1041, 71, 201, 36, 10, EDGE);
+                d.rect(1042, 72, 199, 34, 9, 0x242729);
+                d.center(1046, 72, 191, 34, label, 15, FG);
+            }
+            return;
+        }
+        let blocked =
+            self.readonly || self.mic.is_some() || self.journal.is_some() || self.quiz.is_some();
+        let disabled = ready.is_some() && blocked;
+        let body = if disabled {
+            if self.readonly {
+                "Revisa tu progreso antes de instalar la actualización.".to_owned()
+            } else {
+                "Termina la ronda o la captura y guarda tu trabajo antes de actualizar.".to_owned()
+            }
+        } else if self.update.status == format!("Pulso v{CURRENT} está al día.") {
+            "Estás al día. Ya tienes la última versión.".to_owned()
+        } else if self.update.status.is_empty() {
+            "Comprueba si hay una versión nueva en GitHub.".to_owned()
+        } else {
+            self.update.status.clone()
+        };
+        d.rect(865, 78, 381, 221, 18, 0x090b0d);
+        d.rect(861, 72, 381, 221, 18, 0x44484b);
+        d.rect(862, 73, 379, 219, 17, 0x202326);
+        d.t(884, 91, 288, "Actualizaciones", 22, FG, true);
+        let close = d.hit(1184, 84, 42, 40, ("updates", 1));
+        d.rect(1188, 88, 34, 32, 10, if close { EDGE } else { SUB });
+        d.fit(1205, 104, |d| {
+            d.line(1200, 99, 1210, 109, 2., FG);
+            d.line(1200, 109, 1210, 99, 2., FG);
+        });
+        d.t(
+            885,
+            128,
+            335,
+            format!("Versión instalada   ·   {CURRENT}"),
+            15,
+            DIM,
+            false,
+        );
+        d.para(
+            885,
+            163,
+            331,
+            62,
+            body,
+            16,
+            if ready.is_some() && !disabled {
+                GREEN
+            } else {
+                FG
+            },
+        );
+        let (label, action, color) = if checking {
+            ("Consultando…", ("shield", 0), SUB)
+        } else if disabled {
+            ("Volver a la práctica", ("updates", 1), SUB)
+        } else if ready.is_some() {
+            ("Actualizar y reiniciar", ("update", 0), yellow)
+        } else {
+            ("Buscar actualizaciones", ("check", 0), yellow)
+        };
+        if checking {
+            d.rect(884, 229, 335, 43, 11, SUB);
+            d.center(884, 229, 335, 43, label, 16, DIM);
+        } else {
+            d.btn(884, 229, 335, 43, label, action, color);
+        }
     }
     pub fn update_controls(&self, d: &mut Canvas) {
         d.card(257, 496, 985, 134);
@@ -519,6 +638,15 @@ mod tests {
         let mut d = Canvas::screen(1280, 840);
         app.render(&mut d, &art);
         assert!(d.hits.iter().any(|h| h.a.0 == "update"));
+        app.act(("updates", 0));
+        app.render(&mut d, &art);
+        assert!(!d.hits.iter().any(|h| h.a.0 == "update"));
+        app.readonly = false;
+        app.render(&mut d, &art);
+        assert!(d.hits.iter().any(|h| h.a.0 == "update"));
+        assert!(!app.update.busy);
+        app.act(("updates", 1));
+        app.readonly = true;
         app.act(("auto", 0));
         assert!(app.p["manualUpdates"].yes());
         app.auto_check();

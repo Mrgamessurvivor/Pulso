@@ -81,7 +81,11 @@ impl App {
         d.clear();
         // An open selector owns pointer feedback, including over the controls below it.
         let cursor = d.cursor;
-        if self.menu.is_some() {
+        let original_focus = d.focus;
+        if self.update.panel {
+            d.focus = usize::MAX;
+        }
+        if self.menu.is_some() || self.update.panel {
             d.cursor = (-1, -1);
         }
         let t = self.entry.elapsed().as_secs_f32();
@@ -133,28 +137,28 @@ impl App {
             true,
         );
         d.btn(
-            737,
+            694,
             21,
-            126,
+            121,
             40,
             if held { "■   Detener" } else { "Metrónomo" },
             if held { ("stop", 0) } else { ("metro", 0) },
             if held { SUN } else { SUB },
         );
-        d.select(878, 20, 178, format!("{} BPM", self.bpm()), "tempo");
+        d.select(826, 20, 169, format!("{} BPM", self.bpm()), "tempo");
         d.btn(
-            1071,
+            1006,
             21,
-            89,
+            86,
             40,
             format!("{} %", self.p["volume"].n()),
             ("go", 14),
             SUB,
         );
         d.btn(
-            1175,
+            1103,
             21,
-            67,
+            62,
             40,
             "A  B",
             ("go", 11),
@@ -447,11 +451,21 @@ impl App {
             16,
             if linked { GREEN } else { DIM },
         );
-        d.finish();
-        d.cursor = cursor;
         if !active && matches!(page, 5 | 11) {
+            if !self.update.panel {
+                d.cursor = cursor;
+            }
             self.selector(d)
         }
+        d.cursor = cursor;
+        d.focus = original_focus;
+        if self.update.panel {
+            d.hits.clear();
+            d.hit(0, 0, 1280, SCREEN_H, ("dismiss", 0));
+            d.hit(861, 72, 381, 221, ("shield", 0));
+        }
+        self.update_button(d);
+        d.finish();
         if self.update.busy {
             d.hits.clear();
             d.rect(295, 335, 920, 140, 18, 0x303838);

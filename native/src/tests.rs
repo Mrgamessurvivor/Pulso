@@ -2,8 +2,16 @@ use super::*;
 use std::fs;
 fn render(d: &mut Canvas, a: &App, art: &Art, label: &str) {
     a.render(d, art);
-    assert!(d.hits.len() > 15);
-    assert!(d.hits.iter().any(|h| h.a.0 == "release" && h.y >= 800));
+    if a.update.panel {
+        assert!(d.hits.iter().any(|h| h.a == ("updates", 0)));
+        assert!(d
+            .hits
+            .iter()
+            .all(|h| matches!(h.a.0, "updates" | "dismiss" | "shield" | "check" | "update")));
+    } else {
+        assert!(d.hits.len() > 15);
+        assert!(d.hits.iter().any(|h| h.a.0 == "release" && h.y >= 800));
+    }
     for h in &d.hits {
         assert!(
             h.x >= 0 && h.y >= 0 && h.x + h.w <= 1280 && h.y + h.h <= SCREEN_H,
@@ -415,5 +423,81 @@ fn resize_and_click_each_page() {
                 assert!((dx - dy).abs() < dx / 15 + 4);
             }
         }
+    }
+}
+
+#[test]
+fn yellow_update_button() {
+    let mut s = hover_state(1280, 840);
+    for (w, h) in [(1280, 840), (840, 528), (2560, 1368), (900, 1100)] {
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: w,
+            bottom: h,
+        };
+        let layout = paint::Layout::new(w, h);
+        for page in 0..16 {
+            s.app.go(page);
+            s.app.update.status = format!("Pulso v{} está al día.", env!("CARGO_PKG_VERSION"));
+            s.c.cursor = (-1, -1);
+            s.render_frame(client, client);
+            s.c.cursor = s.point(layout.x(1219), 41 * h / SCREEN_H);
+            assert_eq!(s.hit(), Some(("updates", 0)));
+            s.act(s.hit().unwrap());
+            assert!(s.app.update.panel);
+            s.render_frame(client, client);
+            assert_eq!(s.target((89, 146)).unwrap().a, ("dismiss", 0));
+            assert_eq!(s.target((1043, 149)).unwrap().a, ("shield", 0));
+            assert_eq!(s.target((974, 246)).unwrap().a, ("check", 0));
+            assert_eq!(s.target((1204, 101)).unwrap().a, ("updates", 1));
+            if w == 1280 && page == 0 {
+                s.c.cursor = (-1, -1);
+                render(&mut s.c, &s.app, &s.art, "update-panel");
+            }
+            if page % 2 == 0 {
+                s.act(("dismiss", 0));
+            } else {
+                unsafe {
+                    s.key(VK_ESCAPE);
+                }
+            }
+            assert!(!s.app.update.panel);
+            assert_eq!(s.app.page, page);
+        }
+    }
+    s.app.go(4);
+    s.app.begin(0);
+    s.app.render(&mut s.c, &s.art);
+    s.c.focus = s.c.hits.iter().position(|h| h.a == ("updates", 0)).unwrap();
+    unsafe {
+        s.key(VK_SPACE);
+    }
+    assert!(s.app.update.panel && s.app.quiz.is_some());
+    s.app.render(&mut s.c, &s.art);
+    unsafe {
+        s.key(VK_TAB);
+        s.key(VK_RETURN);
+    }
+    assert!(!s.app.update.panel && s.app.quiz.is_some());
+}
+
+#[test]
+fn update_tooltip_leaves_no_trace() {
+    let mut s = hover_state(1280, 840);
+    let screen = Canvas::screen(1280, 840);
+    let mut full = Canvas::screen(1280, 840);
+    let client = RECT {
+        left: 0,
+        top: 0,
+        right: 1280,
+        bottom: 840,
+    };
+    s.render_frame(client, client);
+    unsafe {
+        paint::present(screen.dc, s.c.dc, client);
+    }
+    for point in [(1210, 30), (1136, 41), (1220, 40), (-1, -1)] {
+        hover_step(&mut s, &screen, &mut full, client, point, false);
     }
 }

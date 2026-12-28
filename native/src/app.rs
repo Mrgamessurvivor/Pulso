@@ -325,6 +325,7 @@ impl App {
         self.stop();
         self.halt_mic();
         self.quiz = None;
+        self.update.panel = false;
         self.page = i;
         self.entry = Instant::now();
         self.msg.clear();
@@ -1183,6 +1184,9 @@ impl App {
             "license" => {
                 crate::install::confirm(include_str!("../../LICENSE"), 0);
             }
+            "updates" => self.show_updates(),
+            "dismiss" => self.update.panel = false,
+            "shield" => {}
             "check" => self.check_updates(true),
             "auto" => {
                 self.p["manualUpdates"] = (!self.p["manualUpdates"].yes()).into();

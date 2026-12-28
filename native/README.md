@@ -1,6 +1,6 @@
 # Pulso 4 · Windows x64
 
-[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.4/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.4/Pulso.exe) · [Primera práctica](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
+[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.5/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.5/Pulso.exe) · [Primera práctica](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
 
 Elige **Pulso-Setup.exe** para instalar en tu cuenta de Windows. La carpeta de instalación es `%LOCALAPPDATA%\Programs\Pulso`. Puedes desinstalar desde Aplicaciones instaladas. La aplicación, el instalador y el desinstalador son nativos. Están destinados a Windows 10 y 11 de 64 bits en procesadores x64. El instalador permite añadir un acceso directo al escritorio.
 
@@ -26,6 +26,10 @@ Pulso se abre maximizado. Haz doble clic en la barra de título para alternar en
 Hay una ilustración distinta en cada una de las 13 referencias y en los cuatro apartados de ayuda. En la lista puedes usar la rueda del ratón, arrastrar el indicador, pulsar ↑, ↓, Inicio, Fin, Re Pág o Av Pág. **Dos columnas** muestra todos los enlaces a la vez. El pie indica la versión del programa instalado y permite abrir su publicación en GitHub. Puedes practicar sin conexión. Las referencias y la búsqueda de versiones usan internet.
 
 ## Actualizaciones
+
+Desde la versión 4.0.5, el botón amarillo de la esquina superior derecha comprueba la versión sin cambiar de sección. Un punto verde indica que hay una actualización disponible. Cierra el panel con Esc o un clic fuera. Puedes consultar la versión durante una ronda o una captura y actualizar cuando termines.
+
+![Panel de actualizaciones](docs/actualizaciones.png)
 
 Al abrir Pulso y cada cuatro horas, el programa consulta la publicación estable más reciente del repositorio público. No envía el progreso, las tomas ni las notas de la bitácora. Para usar solo comprobaciones manuales, abre **Ajustes** y desactiva **Avisos automáticos**.
 

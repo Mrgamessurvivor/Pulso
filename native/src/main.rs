@@ -80,7 +80,9 @@ impl State {
             bottom: self.c.h,
         };
         for hit in self.hover_damage(old).into_iter().flatten() {
-            InvalidateRect(h, &paint::damage(frame, hit), 0);
+            if !matches!(hit.a.0, "shield" | "dismiss") {
+                InvalidateRect(h, &paint::damage(frame, hit), 0);
+            }
         }
     }
     fn render_frame(&mut self, frame: RECT, dirty: RECT) {
@@ -118,6 +120,44 @@ impl State {
         self.c.hits.clear()
     }
     unsafe fn key(&mut self, code: u16) -> bool {
+        if self.app.update.busy {
+            return true;
+        }
+        if self.app.update.panel {
+            // Slots 0 and 1 are pointer shields, not keyboard controls.
+            let n = self.c.hits.len();
+            match code {
+                VK_ESCAPE => self.act(("dismiss", 0)),
+                VK_TAB if n > 2 => {
+                    let reverse = GetKeyState(VK_SHIFT as i32) < 0;
+                    let i = self.c.focus;
+                    self.c.focus = if i < 2 || i >= n {
+                        if reverse {
+                            n - 1
+                        } else {
+                            2
+                        }
+                    } else {
+                        2 + app::wrap(i - 2, if reverse { -1 } else { 1 }, n - 2)
+                    };
+                }
+                VK_RETURN | VK_SPACE if (2..n).contains(&self.c.focus) => {
+                    self.act(self.c.hits[self.c.focus].a)
+                }
+                _ => {}
+            }
+            return true;
+        }
+        if matches!(code, VK_SPACE | VK_RETURN)
+            && self
+                .c
+                .hits
+                .get(self.c.focus)
+                .is_some_and(|h| h.a == ("updates", 0))
+        {
+            self.act(("updates", 0));
+            return true;
+        }
         if self.app.is_list() {
             let delta = match code {
                 VK_UP => -1,
@@ -130,9 +170,6 @@ impl State {
                 self.act(("scroll", delta));
                 return true;
             }
-        }
-        if self.app.update.busy {
-            return true;
         }
         if let Some(i) = self.app.menu {
             let next = match code {
@@ -247,6 +284,7 @@ impl State {
                 EndPaint(h, &ps);
                 return Some(0);
             }
+            WM_MOUSEWHEEL if self.app.update.panel => return Some(0),
             WM_MOUSEWHEEL if self.app.is_list() => {
                 self.app.wheel_guide((w >> 16) as i16 as i32);
                 self.c.focus = usize::MAX;
@@ -284,9 +322,9 @@ impl State {
                 let mut p = POINT::default();
                 let hot = GetCursorPos(&mut p) != 0
                     && ScreenToClient(h, &mut p) != 0
-                    && self
-                        .target(self.point(p.x, p.y))
-                        .is_some_and(|b| b.a != ("choose", -1));
+                    && self.target(self.point(p.x, p.y)).is_some_and(|b| {
+                        !matches!(b.a, ("choose", -1) | ("dismiss", _) | ("shield", _))
+                    });
                 SetCursor(LoadCursorW(
                     null_mut(),
                     if hot { IDC_HAND } else { IDC_ARROW },
@@ -325,6 +363,11 @@ impl State {
                 }
             }
             WM_KILLFOCUS => {
+                if self.app.update.panel {
+                    self.app.update.panel = false;
+                    self.c.focus = usize::MAX;
+                    self.c.hits.clear();
+                }
                 self.app.menu = None;
                 self.down = None;
                 self.c.press = false;
@@ -340,6 +383,7 @@ impl State {
                     return None;
                 }
             }
+            WM_CHAR if self.app.update.panel => return Some(0),
             WM_CHAR => {
                 if let Some(t) = &mut self.app.journal {
                     if let Some(ch) = char::from_u32(w as u32).filter(|c| !c.is_control()) {

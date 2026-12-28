@@ -2,6 +2,7 @@
 
 | Versión | Incluye |
 | --- | --- |
+| [4.0.5](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.5) | Botón amarillo de actualizaciones en la barra superior, consulta sin salir de la práctica y punto verde cuando hay una versión nueva. |
 | [4.0.4](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.4) | Inicio maximizado, paneles adaptables, partitura proporcional y controles ajustados a la ventana. |
 | [4.0.3](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.3) | Corrige el parpadeo del menú lateral y del selector al mover el ratón o maximizar la ventana. |
 | [4.0.2](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.2) | Avisos de versión, actualización verificada, reinicio con confirmación y licencia MIT. |

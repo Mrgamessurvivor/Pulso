@@ -1,6 +1,6 @@
 name: Pulso Windows
 env:
-  PULSO_TAG: v4.0.4
+  PULSO_TAG: v4.0.5
 on:
   push:
     branches: [main]
@@ -28,14 +28,14 @@ jobs:
           if ($probe.ExitCode -ne 0) { throw 'No se pudo verificar la descarga del release estable desde Windows' }
           Write-Host 'Pulso verificó el instalador del release estable en GitHub.'
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.event.head_commit.message == 'Publicar Pulso v4.0.4'
+        if: github.event_name == 'push' && github.event.head_commit.message == 'Publicar Pulso v4.0.5'
         with:
           name: Pulso-Windows
           path: native/target/entrega/*
           if-no-files-found: error
           retention-days: 2
   publicar:
-    if: github.repository == 'Mrgamessurvivor/Pulso' && github.event_name == 'push' && github.event.head_commit.message == 'Publicar Pulso v4.0.4'
+    if: github.repository == 'Mrgamessurvivor/Pulso' && github.event_name == 'push' && github.event.head_commit.message == 'Publicar Pulso v4.0.5'
     needs: compilar
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           (cd entrega && sha256sum --check SHA256SUMS.txt)
-          gh release create "$PULSO_TAG" LICENSE entrega/Pulso-Setup.exe entrega/Pulso.exe entrega/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Pulso 4.0.4 · Pantalla adaptable" --notes-file native/RELEASE.md --latest
+          gh release create "$PULSO_TAG" LICENSE entrega/Pulso-Setup.exe entrega/Pulso.exe entrega/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Pulso 4.0.5 · Actualizaciones a un clic" --notes-file native/RELEASE.md --latest
           gh release download "$PULSO_TAG" --dir "$RUNNER_TEMP/validar"
           cmp LICENSE "$RUNNER_TEMP/validar/LICENSE"
           for f in Pulso-Setup.exe Pulso.exe SHA256SUMS.txt; do cmp "entrega/$f" "$RUNNER_TEMP/validar/$f"; done
