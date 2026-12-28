@@ -1,10 +1,20 @@
 # Pulso 4 · Windows x64
 
-[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.6/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.6/Pulso.exe) · [Primera práctica](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
+[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.0/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.0/Pulso.exe) · [Primera práctica](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
 
 Elige **Pulso-Setup.exe** para instalar en tu cuenta de Windows. La carpeta de instalación es `%LOCALAPPDATA%\Programs\Pulso`. Puedes desinstalar desde Aplicaciones instaladas. La aplicación, el instalador y el desinstalador son nativos. Están destinados a Windows 10 y 11 de 64 bits en procesadores x64. El instalador permite añadir un acceso directo al escritorio.
 
 ![Selector de ejercicios de Pulso con seis frases para practicar](docs/ejercicios.png)
+
+## Mi ruta y grabaciones
+
+En las cuatro primeras lecciones, abre **Jugar** y selecciona uno de los cinco retos. Con **Tab** recorre los controles, con **Enter** o **Espacio** actívalos y con **F6** abre el menú de acciones de Windows. Las opciones de **Taller** cambian según la lección. **Entrenar → Entender antes de correr** separa el razonamiento de la velocidad.
+
+**Oír bajo** requiere una Line 6 HX Stomp o HX Stomp XL como entrada USB y unos Razer BlackShark V2 Pro como salida. La escucha se inicia a petición y usa WASAPI. Empieza con poca ganancia. Esc termina la escucha. La cadena digital añade retardo y la calibración compensa la evaluación, sin eliminar el retardo del monitoreo. Para grabar elige también la entrada de la HX en **Mis tomas**. Usa una señal limpia y toca una nota por vez.
+
+**Mis tomas** reserva A y B para cada lección y un par para el trabajo libre. **Detalles A/B** muestra los errores y compara tomas con la misma frase, configuración, tempo y compensación. En **Ajustes**, la recuperación es opcional y guarda audio local en `%LOCALAPPDATA%\Pulso\estudio.tomas`. Guarda una copia cada cuatro segundos durante la captura y al terminar. Al desactivarla se conservan las copias existentes. El JSON de progreso excluye el audio. Para archivar más de dos interpretaciones, usa **Guardar WAV** antes de reemplazar un espacio.
+
+[Lista de 50 mejoras y pruebas](MEJORAS.md)
 
 ## Tamaño de la ventana
 
@@ -27,7 +37,7 @@ Hay una ilustración distinta en cada una de las 13 referencias y en los cuatro 
 
 ## Actualizaciones
 
-En la versión 4.0.6 el icono amarillo solo aparece si GitHub confirma una versión estable posterior con el instalador de Windows disponible y su huella SHA-256. Para buscarla a mano, usa **Ajustes → Buscar actualizaciones**.
+En la versión 4.1.0 el icono amarillo solo aparece si GitHub confirma una versión estable posterior con el instalador de Windows disponible y su huella SHA-256. Para buscarla a mano, usa **Ajustes → Buscar actualizaciones**.
 
 El aviso muestra el número de la versión nueva y espera a que termines la ronda o la grabación. **Más tarde** o **Esc** cierran el aviso y conservan el icono. La pregunta automática aparece una sola vez por versión durante la sesión. Vuelve a pulsar la flecha si decides instalarla. Con el aviso abierto, Tab permite seleccionar una acción y Enter la confirma.
 
@@ -47,7 +57,7 @@ El proyecto se distribuye con [licencia MIT](../LICENSE).
 
 El perfil está en `%LOCALAPPDATA%\Pulso\estudio.json`. Las dos ediciones de Windows usan el mismo perfil. Para migrar desde el navegador, exporta un JSON desde la copia habitual de Pulso 3 y elige **Ajustes → Importar progreso**. Pulso 4 conserva los campos anteriores y respalda el perfil local antes de reemplazarlo. Los resúmenes de rendimiento de PC empiezan con las nuevas rondas. Conserva tu archivo de origen para consultar los informes de la edición web.
 
-Las tomas permanecen en memoria hasta exportarlas. El detector compara ataques y alturas, con estimaciones sujetas a ruido y latencia. Utiliza una señal limpia y toca una sola nota por vez. El importador está pensado para líneas sencillas de bajo en MIDI o MusicXML sin comprimir, con un compás estable, sin voces superpuestas, hasta 256 pulsos de negra y alturas MIDI de 23 a 62. Se simplifica la escritura enarmónica. El metrónomo toma la negra como unidad.
+Con la recuperación apagada, exporta las tomas antes de cerrar. El detector compara ataques y alturas, con estimaciones sujetas a ruido y latencia. Utiliza una señal limpia y toca una sola nota por vez. El importador está pensado para líneas sencillas de bajo en MIDI o MusicXML sin comprimir, con un compás estable, sin voces superpuestas, hasta 256 pulsos de negra y alturas MIDI de 23 a 62. Se simplifica la escritura enarmónica. El metrónomo toma la negra como unidad.
 
 ## Compilación
 

@@ -16,12 +16,22 @@ pub fn date() -> String {
         format!("{:04}-{:02}-{:02}", t.wYear, t.wMonth, t.wDay)
     }
 }
-pub fn home() -> PathBuf {
+pub fn installed_profile() -> PathBuf {
     PathBuf::from(std::env::var_os("LOCALAPPDATA").expect("LOCALAPPDATA"))
         .join("Pulso")
         .join("estudio.json")
 }
+pub fn home() -> PathBuf {
+    if cfg!(feature = "preview") {
+        installed_profile().with_file_name("prueba-local.json")
+    } else {
+        installed_profile()
+    }
+}
 pub fn save(path: &Path, data: &str) -> io::Result<()> {
+    save_bytes(path, data.as_bytes())
+}
+pub fn save_bytes(path: &Path, data: &[u8]) -> io::Result<()> {
     let folder = path.parent().unwrap();
     fs::create_dir_all(folder)?;
     let f = folder.join(format!(".pulso-{}.tmp", std::process::id()));
@@ -31,7 +41,7 @@ pub fn save(path: &Path, data: &str) -> io::Result<()> {
         .open(&f)?;
     let result = (|| {
         use io::Write;
-        file.write_all(data.as_bytes())?;
+        file.write_all(data)?;
         file.sync_all()?;
         drop(file);
         fs::rename(&f, path)

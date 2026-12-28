@@ -453,7 +453,7 @@ fn yellow_update_button() {
             s.c.cursor = (-1, -1);
             s.render_frame(client, client);
             assert!(!s.c.hits.iter().any(|h| h.a.0 == "updates"));
-            s.app.update.simulate("4.1.0");
+            s.app.update.simulate("4.2.0");
             s.render_frame(client, client);
             s.c.cursor = s.point(
                 layout.x(1242) - (18. * layout.chrome()).round() as i32,
@@ -527,7 +527,7 @@ fn update_tooltip_leaves_no_trace() {
         right: 1280,
         bottom: 840,
     };
-    s.app.update.simulate("4.1.0");
+    s.app.update.simulate("4.2.0");
     s.render_frame(client, client);
     unsafe {
         paint::present(screen.dc, s.c.dc, client);
@@ -556,7 +556,7 @@ fn one_prompt_per_release_and_no_false_updates() {
             .iter()
             .any(|h| matches!(h.a.0, "update" | "updates")));
     }
-    s.app.update.simulate("4.1.0");
+    s.app.update.simulate("4.2.0");
     s.app.go(4);
     s.app.begin(0);
     assert!(!s.app.announce_update());
@@ -572,10 +572,10 @@ fn one_prompt_per_release_and_no_false_updates() {
     assert!(s.c.hits.iter().any(|h| h.a == ("continue", 0)));
     assert!(s.c.hits.iter().any(|h| h.a == ("update", 0)));
     s.act(("dismiss", 0));
-    s.app.update.simulate("4.1.0");
+    s.app.update.simulate("4.2.0");
     assert!(!s.app.announce_update() && !s.app.update.notice);
     assert!(s.app.update.ready().is_some());
-    s.app.update.simulate("4.1.1");
+    s.app.update.simulate("4.2.1");
     assert!(s.app.announce_update());
     unsafe {
         s.key(VK_TAB);
@@ -588,7 +588,10 @@ fn one_prompt_per_release_and_no_false_updates() {
     assert!(s.app.update.ready().is_none());
     s.app.go(14);
     s.app.render(&mut s.c, &s.art);
-    assert!(s.c.hits.iter().any(|h| h.a == ("check", 0)));
+    assert_eq!(
+        s.c.hits.iter().any(|h| h.a == ("check", 0)),
+        !cfg!(feature = "preview")
+    );
 }
 
 #[test]
@@ -608,7 +611,7 @@ fn compact_controls_follow_dpi() {
         let l = paint::Layout::at_dpi(w, h, dpi);
         s.c.layout = l;
         assert!(l.side <= 224 * dpi as i32 / 96 && l.side * 100 <= 18 * w);
-        s.app.update.simulate("4.1.0");
+        s.app.update.simulate("4.2.0");
         s.app.go(5);
         s.app.render(&mut s.c, &s.art);
         let controls = &s.c.hits[..app::PAGES.len() + 5];
@@ -646,7 +649,7 @@ fn prompt_hover_never_highlights_controls_behind_it() {
     let screen = Canvas::screen(1280, 840);
     let mut full = Canvas::screen(1280, 840);
     s.app.go(5);
-    s.app.update.simulate("4.1.0");
+    s.app.update.simulate("4.2.0");
     assert!(s.app.announce_update());
     s.render_frame(frame, frame);
     unsafe {
@@ -666,4 +669,421 @@ fn prompt_hover_never_highlights_controls_behind_it() {
         hover_step(&mut s, &screen, &mut full, frame, p, false);
     }
     hover_step(&mut s, &screen, &mut full, frame, (-1, -1), false);
+}
+
+#[test]
+fn monitor_ui() {
+    for (w, h, dpi) in [
+        (840, 528, 96),
+        (1024, 600, 120),
+        (1366, 720, 96),
+        (1920, 1017, 120),
+        (2560, 1368, 144),
+    ] {
+        let mut s = hover_state(w, h);
+        let l = paint::Layout::at_dpi(w, h, dpi);
+        s.c.layout = l;
+        assert!(!s.app.monitor.active());
+        s.app.update.simulate("4.2.0");
+        render(&mut s.c, &s.app, &s.art, &format!("monitor-off-{w}"));
+        let idle = *s.c.hits.iter().find(|h| h.a.0 == "monitor").unwrap();
+        s.app.monitor.simulate();
+        assert!(!s.app.announce_update());
+        s.app.go(11);
+        assert!(s.app.monitor.active() && s.app.monitor.ready && s.app.monitor.signal);
+        assert!(s.app.mic.is_none());
+        assert_eq!(s.app.monitor.volume(), 100);
+        assert_eq!(s.app.monitor.label(), "100%");
+        render(&mut s.c, &s.app, &s.art, &format!("monitor-on-{w}"));
+        for hit in s.c.hits.iter().filter(|h| h.a.0.starts_with("monitor")) {
+            if hit.a.0 == "monitor" {
+                assert_eq!((idle.x, idle.y), (hit.x, hit.y));
+            }
+            assert!(hit.x > 221 && hit.w > 0 && hit.h > 0);
+            for x in [hit.x + 3, hit.x + hit.w / 2, hit.x + hit.w - 3] {
+                assert_eq!(s.target((x, hit.y + hit.h / 2)).unwrap().a, hit.a)
+            }
+        }
+        for _ in 0..25 {
+            s.app.act(("monitor_level", 1));
+        }
+        assert_eq!(s.app.monitor.volume(), 118);
+        assert_eq!(s.app.monitor.label(), "+18 dB");
+        render(&mut s.c, &s.app, &s.art, &format!("monitor-boost-{w}"));
+        for _ in 0..27 {
+            s.app.act(("monitor_level", -1));
+        }
+        assert_eq!(s.app.monitor.volume(), 0);
+        s.app.go(5);
+        assert!(s.app.monitor.active());
+        unsafe {
+            s.key(VK_ESCAPE);
+        }
+        assert_eq!(s.app.page, 5);
+        assert!(!s.app.monitor.active());
+        assert!(s.app.announce_update());
+    }
+}
+
+#[test]
+fn first_games_surfaces() {
+    use games::*;
+    for (w, h, n) in [(1366, 720, 6), (1024, 670, 4), (960, 920, 5)] {
+        let mut s = hover_state(w, h);
+        let a = &mut s.app;
+        a.p["strings"] = n.into();
+        let mut show = |a: &App, id: &str| {
+            render(&mut s.c, a, &s.art, &format!("game-{n}-{id}"));
+            for hit in &s.c.hits {
+                if hit.a.0.starts_with("g_") || hit.a.0.starts_with("coach_") {
+                    assert!(hit.y + hit.h < 800, "{id} {:?}", hit.a);
+                    let center = (hit.x + hit.w / 2, hit.y + hit.h / 2);
+                    assert_eq!(
+                        s.c.hits.iter().rev().find(|h| h.has(center)).unwrap().a,
+                        hit.a
+                    );
+                }
+            }
+        };
+        a.go(1);
+        show(a, "route");
+        a.p["coach"]["introduced"] = true.into();
+        a.route_progress(1);
+        a.celebrate("¡Primera escucha!", "Ahora intenta tocar el ejemplo.");
+        show(a, "guide");
+        a.coach.clear();
+        a.act(("g_hub", 0));
+        show(a, "lobby");
+        a.act(("g_mode", 1));
+        show(a, "fast");
+        a.act(("g_mode", 0));
+        a.readonly = true;
+        for k in 0..HUB {
+            a.act(a.game_key(49 + k as u16).unwrap());
+            let game = a.game.as_mut().unwrap();
+            assert_eq!(game.kind, k);
+            if k == ECHO {
+                game.lit = Some(0);
+            }
+            if k == PAIRS {
+                game.first = Some(1);
+            }
+            if k == TIME {
+                game.beat = 0.25;
+            }
+            a.readonly = false;
+            show(a, &format!("kind-{k}"));
+            a.readonly = true;
+            a.pause_game();
+            assert_eq!(a.game.as_ref().unwrap().stage, Stage::Paused);
+            a.act(("g_pause", 0));
+            if k == FLY {
+                a.act(("g_note", 28));
+                assert_eq!(a.game.as_ref().unwrap().stage, Stage::Miss);
+                show(a, "miss");
+                for _ in 0..18 {
+                    a.act(("g_next", 0));
+                    if a.game.as_ref().unwrap().stage == Stage::Done {
+                        break;
+                    }
+                    let m = a.game.as_ref().unwrap().target();
+                    a.act(("g_note", m));
+                }
+                a.act(("g_next", 0));
+                assert_eq!(a.game.as_ref().unwrap().stage, Stage::Done);
+                a.readonly = false;
+                show(a, "done");
+                a.readonly = true;
+                let restored = data::read(&data::export(&a.p)).unwrap();
+                assert_eq!(
+                    restored["firstGames"][&slot(n as usize, false, FLY)]["played"].n(),
+                    1
+                );
+                assert_eq!(restored["done"].count(), 0);
+                assert_eq!(restored["coach"]["steps"]["0"].n(), 1);
+                a.act(("g_review", 0));
+                let g = a.game.as_ref().unwrap();
+                assert_eq!(g.target(), 33);
+                assert!((6..=7).contains(&g.total));
+            } else if k == MAP {
+                a.act(("g_hint", 0));
+                show(a, "hint");
+                a.act(a.game_key(51).unwrap());
+                assert_eq!(a.game.as_ref().unwrap().stage, Stage::Good);
+            }
+            a.act(("back", 0));
+        }
+        a.act(("g_exit", 0));
+        assert!(a.game.is_none());
+        for i in 0..24 {
+            a.idx[1] = i;
+            a.refresh_line();
+            a.act(("g_hub", 0));
+            assert_eq!(a.game.is_some(), i < 4);
+            a.exit_games();
+        }
+    }
+}
+
+#[test]
+fn first_games_focus_and_quiz() {
+    let mut a = App::new(data::fresh());
+    a.readonly = true;
+    a.go(1);
+    a.heard_example();
+    a.act(("coach_play", 0));
+    assert_eq!(a.game.as_ref().unwrap().kind, games::FLY);
+    for _ in 0..10 {
+        let m = a.game.as_ref().unwrap().target();
+        a.act(("g_note", m));
+        a.pause_game();
+        assert_eq!(a.game.as_ref().unwrap().stage, games::Stage::Paused);
+        a.act(("g_pause", 0));
+    }
+    assert_eq!(a.game.as_ref().unwrap().stage, games::Stage::Done);
+    a.act(("g_quiz", 0));
+    assert!(a.game.is_none());
+    assert_eq!(a.quiz.as_ref().unwrap().kind, 1);
+    assert_eq!(a.p["done"].count(), 0);
+    for _ in 0..2 {
+        a.answer(a.quiz.as_ref().unwrap().q.right as i32);
+        a.advance();
+    }
+    assert_eq!(a.p["done"].count(), 1);
+    assert!(a.coach.has_award());
+    a.act(("continue", 0));
+    assert_eq!(a.idx[1], 1);
+    assert!(a.p["coach"]["introduced"].yes());
+}
+
+#[test]
+fn independent_course_matrix() {
+    let c = music::Course::new();
+    let beats = [
+        0, 16, 32, 8, 4, 4, 8, 4, 4, 16, 4, 4, 8, 4, 8, 4, 16, 16, 16, 4, 12, 4, 8, 16,
+    ];
+    let counts = [
+        0, 16, 32, 8, 4, 4, 4, 5, 4, 15, 4, 4, 8, 4, 8, 4, 4, 4, 16, 4, 12, 4, 8, 16,
+    ];
+    for n in 4..=6 {
+        for i in 0..24 {
+            let l = practice::lesson(&c, i, n, 0, false);
+            let length = if i == 0 {
+                if n == 4 {
+                    8
+                } else {
+                    12
+                }
+            } else {
+                beats[i]
+            };
+            let notes = if i == 0 { n as usize * 2 } else { counts[i] };
+            assert_eq!(
+                l.notes.iter().filter(|&&m| m != 0).count(),
+                notes,
+                "lesson {}",
+                i + 1
+            );
+            assert_eq!(l.len(), length as f32);
+            assert_eq!(l.bars(), length / 4);
+            assert_eq!(l.dur.len(), l.notes.len());
+            assert_eq!(l.plan.spelling.len(), l.notes.len());
+            assert_eq!(
+                l.preview_len(true),
+                if i == 1 || i == 2 { 4. } else { length as f32 }
+            );
+            for start in l.pages() {
+                let (a, b) = l.window(start, usize::MAX);
+                assert_eq!(a, start);
+                assert_eq!(l.dur[a..b].iter().sum::<f32>() % 4., 0.);
+                assert!(b - a <= 8);
+            }
+            if i == 2 {
+                assert!(l.notes.iter().all(|&m| m == 33));
+                assert_eq!(l.pages(), [0, 8, 16, 24]);
+            }
+            if i == 8 {
+                assert_eq!(l.finger(3, n, false), "Re/5");
+            }
+            if i == 21 {
+                assert_eq!(l.display(2, false), "Sol♯");
+            }
+            for lead in [0, 4] {
+                let mut m = audio::Mixer::new(120, (lead + length) as f32, 80, [0; 3]);
+                m.line(&l, lead as f32);
+                let pcm = m.finish();
+                let unit = audio::RATE / 2;
+                assert_eq!(pcm.len(), (length + lead) * unit);
+                assert!(pcm[..lead * unit].iter().all(|&v| v == 0));
+                assert!(pcm[lead * unit..].iter().any(|v| *v != 0));
+                assert_eq!(l.at(-0.5), usize::MAX);
+                assert_eq!(l.at(length as f32 - 0.05), l.notes.len() - 1);
+            }
+        }
+    }
+}
+#[test]
+fn keys_keep_degree_rhythm_register() {
+    let c = music::Course::new();
+    for id in [16, 17, 22, 23] {
+        let original = practice::lesson(&c, id, 4, 0, false);
+        for k in 0..12 {
+            let l = practice::lesson(&c, id, 4, k, false);
+            assert_eq!(original.dur, l.dur);
+            for (i, (&m, &base)) in l.notes.iter().zip(&original.notes).enumerate() {
+                assert!((28..=56).contains(&m));
+                assert_eq!((m - base).rem_euclid(12), k);
+                let (p, alt) = l.plan.spelling[i];
+                assert_eq!(
+                    (music::BASE[(p + 4).rem_euclid(7) as usize] + alt).rem_euclid(12),
+                    m % 12
+                );
+                assert!(alt.abs() <= 2);
+            }
+        }
+    }
+}
+#[test]
+fn lesson_banks_and_review_surfaces() {
+    let mut s = hover_state(1280, SCREEN_H);
+    let a = &mut s.app;
+    a.readonly = true;
+    a.p["strings"] = 6.into();
+    a.go(1);
+    a.act(("lesson", 2));
+    render(&mut s.c, a, &s.art, "eight-bars");
+    a.act(("tools", 0));
+    render(&mut s.c, a, &s.art, "workshop");
+    a.act(("route_record", 0));
+    a.takes[0] = vec![11, 12];
+    a.takes[1] = vec![21];
+    a.idx[12] = 1;
+    a.act(("return_course", 0));
+    a.act(("lesson", 1));
+    a.act(("route_record", 0));
+    assert!(a.takes[0].is_empty() && a.takes[1].is_empty());
+    assert!(a.pending());
+    a.takes[0] = vec![33];
+    a.act(("return_course", 0));
+    a.act(("lesson", -1));
+    a.act(("route_record", 0));
+    assert_eq!(a.takes, [vec![11, 12], vec![21]]);
+    assert_eq!(a.idx[12], 1);
+    a.act(("details", 0));
+    render(&mut s.c, a, &s.art, "takes");
+    a.go(4);
+    a.act(("reason", 0));
+    render(&mut s.c, a, &s.art, "reason");
+    for z in [1, 3, 0, 2, 1, 0, 1, 0] {
+        a.act(("reason_answer", z));
+        assert_eq!(a.study.correct, Some(true));
+        a.act(("reason_next", 0));
+    }
+    assert!(a.study.tutor.is_none());
+    assert!(a.coach.has_award());
+    a.go(1);
+    a.idx[1] = 18;
+    a.refresh_line();
+    a.act(("tools", 0));
+    render(&mut s.c, a, &s.art, "modes");
+    for z in [2, 1, 4, 3] {
+        a.act(("mode_fret", z));
+    }
+    assert!(a.coach.has_award());
+    a.go(4);
+    a.act(("begin", 0));
+    for _ in 0..10 {
+        render(&mut s.c, a, &s.art, "speed");
+        let idx = a.quiz.as_ref().unwrap().q.right;
+        a.answer(idx as i32);
+        a.advance();
+    }
+    assert!(a.quiz.as_ref().unwrap().finished);
+}
+#[test]
+fn controls_have_names_and_keyboard_actions() {
+    let mut s = hover_state(1280, SCREEN_H);
+    s.app.readonly = true;
+    s.app.go(1);
+    s.app.render(&mut s.c, &s.art);
+    for i in 0..s.c.hits.len() {
+        assert!(!s.description(i).is_empty())
+    }
+    let i = s.c.hits.iter().position(|h| h.a == ("tools", 0)).unwrap();
+    s.c.focus = i;
+    assert_eq!(s.description(i), "Taller");
+    unsafe {
+        assert!(s.key(VK_SPACE));
+    }
+    assert!(s.app.study.panel);
+}
+
+#[test]
+fn unplug_pauses_and_modes_stay_separate() {
+    let mut a = App::new(data::fresh());
+    a.readonly = true;
+    a.go(1);
+    a.monitor.ready = true;
+    a.act(("coach_hx", 0));
+    a.coach.follow.as_mut().unwrap().index = 2;
+    a.monitor.ready = false;
+    a.coach_tick();
+    assert!(a.coach.follow.is_none());
+    a.monitor.ready = true;
+    a.act(("coach_hx", 0));
+    assert_eq!(a.coach.follow.as_ref().unwrap().index, 2);
+    a.act(("g_hub", 0));
+    a.act(("g_blind", 0));
+    a.act(("g_play", games::ECHO as i32));
+    let g = a.game.as_mut().unwrap();
+    assert!(g.blind && g.index().ends_with("-ear"));
+    g.hx = true;
+    a.monitor.ready = false;
+    a.game_tick();
+    assert_eq!(a.game.as_ref().unwrap().stage, games::Stage::Paused);
+    for offset in [4, 8, 0] {
+        a.act(("g_hub", 0));
+        a.act(("g_zone", 0));
+        a.act(("g_play", games::MAP as i32));
+        let g = a.game.as_ref().unwrap();
+        for &m in &g.targets {
+            let (_, f) = g.position(m);
+            assert!((offset + i32::from(offset > 0)..=offset + 4).contains(&f));
+        }
+    }
+}
+#[test]
+fn study_time_ignores_background_and_teaches_with_two_rounds() {
+    let mut a = App::new(data::fresh());
+    a.readonly = true;
+    a.go(4);
+    a.idx[18] = 5;
+    a.idx[4] = 0;
+    for _ in 0..2 {
+        a.act(("begin", 0));
+        for _ in 0..10 {
+            let r = a.quiz.as_ref().unwrap();
+            let opt = r.q.right;
+            a.answer(opt as i32);
+            a.advance();
+        }
+        a.act(("back", 0));
+    }
+    assert!(a.speed_tip().contains("Dos rondas"));
+    assert_eq!(a.p["tones"][&a.f.to_string()]["right"].n(), 20);
+    a.study.focused = false;
+    a.study.track(false);
+    a.study.account(&mut a.p);
+    assert_eq!(a.p["seconds"][&data::date()].n(), 0);
+}
+#[test]
+fn backbeat_drops_only_the_right_clicks() {
+    let mut mix = audio::Mixer::new(60, 8., 70, [0; 3]);
+    mix.pattern(8, 4, 2, 4);
+    let pcm = mix.finish();
+    let sounded: Vec<_> = pcm
+        .chunks(audio::RATE)
+        .map(|x| x.iter().any(|n| *n != 0))
+        .collect();
+    assert_eq!(sounded, [true, true, true, true, false, true, false, true]);
 }

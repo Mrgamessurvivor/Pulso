@@ -92,6 +92,66 @@ impl App {
         self.navigation(d, true);
         true
     }
+    // Placed immediately before the metronome. The button keeps its position
+    // when the gain control appears, so the second click always stops audio.
+    fn monitor_controls(&self, d: &mut Canvas, x: i32) -> i32 {
+        let monitor = &self.monitor;
+        let active = monitor.active();
+        let hot = d.hit(x, -17, 96, 34, ("monitor", 0));
+        let tint = if active && monitor.ready { GREEN } else { SUB };
+        let ink = if tint == GREEN { INK } else { FG };
+        d.rect(
+            x,
+            -17,
+            96,
+            34,
+            10,
+            if hot {
+                mix(tint, if d.press { BG } else { FG }, 0.14)
+            } else {
+                tint
+            },
+        );
+        if active {
+            d.rect(x + 11, -5, 10, 10, 2, ink);
+            d.center(
+                x + 24,
+                -17,
+                66,
+                34,
+                if monitor.ready {
+                    "En vivo"
+                } else {
+                    "Espera…"
+                },
+                15,
+                ink,
+            );
+            let v = x - 118;
+            d.rect(v, -17, 112, 34, 9, SUB);
+            d.btn(v, -17, 27, 34, "−", ("monitor_level", -1), SUB);
+            d.center(
+                v + 25,
+                -17,
+                62,
+                34,
+                monitor.label(),
+                14,
+                if monitor.volume() > 100 { SUN } else { FG },
+            );
+            d.btn(v + 85, -17, 27, 34, "+", ("monitor_level", 1), SUB);
+            if monitor.limiting {
+                d.rect(v + 35, 11, 42, 2, 1, RED);
+            } else if monitor.signal {
+                d.rect(v + 42, 11, 28, 2, 1, GREEN);
+            }
+            v
+        } else {
+            d.icon(x + 4, -14, '\u{e7f6}', 16, ICE);
+            d.center(x + 28, -17, 63, 34, "Oír bajo", 15, ink);
+            x
+        }
+    }
     pub fn render(&self, d: &mut Canvas, art: &Art) {
         d.clear();
         // An open selector owns pointer feedback, including over the controls below it.
@@ -115,13 +175,30 @@ impl App {
         let a = self.major();
         self.navigation(d, false);
         d.lesson();
+        let header_room = ((d.layout.x(1242) - d.layout.x(257)) as f32 / d.layout.chrome()) as i32;
+        let controls = if self.update.ready().is_some() {
+            412
+        } else {
+            370
+        };
+        let available = header_room - controls - if self.monitor.active() { 221 } else { 103 };
+        let title_width = if self.play.is_some() && available < 380 {
+            (available - 92).clamp(100, 215)
+        } else {
+            (available - 8).min(215)
+        };
         d.chrome(257, 40, |d| {
+            if self.reward_ui(d, available) {
+                return;
+            }
             d.label(
                 0,
                 -20,
-                215,
+                title_width,
                 40,
-                if page == 0 {
+                if page == 0 && title_width < 184 {
+                    "Estudio"
+                } else if page == 0 {
                     "Estudio de bajo"
                 } else {
                     PAGES[page]
@@ -132,7 +209,7 @@ impl App {
             );
         });
         d.rect(257, 80, 985, 1, 0, EDGE);
-        if let Some(p) = &self.play {
+        if let Some(p) = self.play.as_ref().filter(|_| self.game.is_none()) {
             let b = p.beat;
             let progress = if b < 0. {
                 (b + p.lead) / p.lead
@@ -148,11 +225,12 @@ impl App {
         }
         d.chrome(1242, 40, |d| {
             let held = self.play.is_some();
-            let x = if self.update.ready().is_some() {
-                -412
-            } else {
-                -370
-            };
+            let x = -controls;
+            if let Some(g) = &self.game {
+                self.monitor_controls(d, x - 103);
+                self.games_header(d, g, x);
+                return;
+            }
             d.btn(
                 x,
                 -17,
@@ -184,6 +262,10 @@ impl App {
                 ("go", 11),
                 if self.mic.is_some() { RED } else { SUB },
             );
+            let x = self.monitor_controls(d, x - 103);
+            if self.coach.has_award() {
+                return;
+            }
             if let Some(p) = &self.play {
                 let b = p.beat;
                 let meter = if matches!(p.action.0, "line" | "guide") {
@@ -193,7 +275,9 @@ impl App {
                 };
                 let index = (b.floor() as i32).rem_euclid(meter);
                 let color = if b < 0. { SUN } else { GREEN };
-                for j in 0..meter {
+                let room = available - title_width;
+                let dots = room >= 24 + meter * 14 && (b >= 0. || room >= 110 + meter * 14);
+                for j in 0..if dots { meter } else { 0 } {
                     let hi = j == index;
                     let size = if hi && !still {
                         7 + (4. * (1. - ease(b.rem_euclid(1.)))) as i32
@@ -210,7 +294,7 @@ impl App {
                 }
                 if b < 0. {
                     d.center(
-                        x - 28 - meter * 14 - 80,
+                        x - if dots { 28 + meter * 14 + 80 } else { 84 },
                         -16,
                         80,
                         32,
@@ -221,14 +305,26 @@ impl App {
                 }
             }
         });
-        if let Some(q) = &self.quiz {
+        if let Some(g) = &self.game {
+            self.games_ui(d, g)
+        } else if let Some(q) = &self.quiz {
             self.round_ui(d, q)
         } else {
             match page {
                 0 => self.home_ui(d, art),
                 1 | 2 => self.lesson_ui(d),
                 3 => self.keys_ui(d),
+                4 if self.study.tutor.is_some() => self.reason_ui(d, self.study.tutor.unwrap()),
                 4 => {
+                    d.btn(
+                        915,
+                        105,
+                        327,
+                        44,
+                        "Entender antes de correr",
+                        ("reason", 0),
+                        LILAC,
+                    );
                     d.t(257, 104, 870, "Velocidad de lectura", 34, FG, true);
                     d.t(258,155,975,"Empieza sin límite. Acorta el tiempo cuando logres dos rondas con 9 de 10 aciertos.",19,DIM,false);
                     d.card(257, 213, 985, 347);
@@ -261,7 +357,7 @@ impl App {
                     d.card(257, 585, 985, 175);
                     legend(d, 282, 610, 700, "PARA ENTRENAR UNA TONALIDAD");
                     key(d, self, 283, 656, 264);
-                    d.para(578,652,620,78,"Elige «Tono elegido» en dificultad. Prueba el ejercicio «Nota oculta» para reconstruir mentalmente la escala.",18,FG);
+                    d.para(578, 640, 620, 106, self.speed_tip(), 17, FG);
                 }
                 5 => self.read_ui(d),
                 6 => self.fret_ui(d),
@@ -430,7 +526,7 @@ impl App {
                         ("begin", 4),
                         GREEN,
                     );
-                    d.para(606,677,612,72,"Puedes usar auriculares. Aquí el audio se genera en tu PC y el micrófono permanece apagado.",17,DIM);
+                    d.para(606,677,612,72,"Los ejercicios suenan en tu PC. Usa Oír bajo para practicar con la HX y tus Razer.",17,DIM);
                 }
                 10 => self.rhythm_ui(d),
                 11 => self.mic_ui(d),
@@ -441,7 +537,18 @@ impl App {
                 _ => {}
             }
         }
-        if !self.msg.is_empty() && !active {
+        if self.study.return_to && matches!(self.page, 3 | 11) && !active {
+            d.btn(
+                994,
+                797,
+                248,
+                39,
+                "← Volver a la lección",
+                ("return_course", 0),
+                LILAC,
+            );
+        }
+        if !self.msg.is_empty() && (!active || self.audio_notice) {
             d.rect(315, 712, 880, 61, 14, ICE);
             d.center(327, 713, 856, 59, &self.msg, 17, INK)
         }
@@ -463,11 +570,15 @@ impl App {
             799,
             1059,
             35,
-            VERSION,
+            if cfg!(feature = "preview") {
+                concat!("Pulso · v", env!("CARGO_PKG_VERSION"), " · Prueba local")
+            } else {
+                VERSION
+            },
             16,
             if linked { GREEN } else { DIM },
         );
-        if !active && matches!(page, 5 | 11) {
+        if !active && (page == 5 || page == 11 && !self.vault.details) {
             if !self.update.panel {
                 d.cursor = cursor;
             }
@@ -550,7 +661,7 @@ impl App {
             ("continue", 0),
             BG,
         );
-        d.center(514, 329, 165, 48, format!("{done} / 24 superadas"), 16, INK);
+        d.center(514, 329, 165, 48, format!("{done} / 24 quizzes"), 16, INK);
         d.t(257, 439, 581, "Práctica rápida", 26, FG, true);
         d.t(
             957,
@@ -650,6 +761,10 @@ impl App {
         };
         let i = self.idx[self.page];
         let r = &rows[i];
+        if !school {
+            self.practice_ui(d, r);
+            return;
+        }
         let steps = &self.p["lab"]["steps"][&i.to_string()];
         d.select(
             257,
@@ -678,10 +793,14 @@ impl App {
             ("begin", if school { 2 } else { 1 }),
             GREEN,
         );
+        let first = !school && i < 4;
+        if first {
+            d.btn(995, 161, 247, 42, "Jugar  ·  5 retos", ("g_hub", 0), LILAC);
+        }
         d.t(
             257,
             163,
-            977,
+            if first { 718 } else { 977 },
             if school {
                 format!("{}    ·    {}", r[1], r[2])
             } else {
@@ -724,7 +843,7 @@ impl App {
             }
             d.t(258,740,975,"Marca lo que has practicado. Comprueba el recuerdo al día siguiente, sin mirar las notas.",16,DIM,false)
         } else {
-            d.para(262, 683, 950, 90, r[5], 18, LILAC);
+            self.lesson_coach(d, r[5]);
         }
     }
     fn transport(&self, d: &mut Canvas, y: i32) {
@@ -740,6 +859,9 @@ impl App {
         }
     }
     pub fn note_index(&self) -> usize {
+        if let Some(f) = &self.coach.follow {
+            return f.index;
+        }
         self.drill.unwrap_or_else(|| {
             if self.playing("line") || self.playing("guide") {
                 self.line.at(self.beat())
@@ -949,12 +1071,13 @@ impl App {
     }
 
     fn read_ui(&self, d: &mut Canvas) {
-        let block = self.line.notes.len().div_ceil(8).max(1);
+        let pages = self.line.pages();
+        let block = pages.len();
         let pos = self.note_index();
         let page = if pos == usize::MAX {
             self.idx[6] % block
         } else {
-            pos / 8
+            pages.partition_point(|&v| v <= pos).saturating_sub(1)
         };
         d.chrome(257, 132, |d| {
             d.rect(226, -18, 244, 36, 9, SUB);
@@ -979,7 +1102,7 @@ impl App {
             self.tabs,
             self.abc(),
             self.strings(),
-            page * 8,
+            pages[page],
         );
         self.transport(d, 416);
         d.btn(
@@ -1011,7 +1134,29 @@ impl App {
             format!("Parte {} de {block}", page + 1),
             "seek",
         );
-        d.btn(968, 481, 274, 45, "Quiz a primera vista", ("begin", 6), SUB);
+        d.btn(
+            968,
+            481,
+            274,
+            45,
+            format!(
+                "Quiz · {}",
+                ["Todo el bajo", "Trastes 0–4", "Trastes 5–8", "Trastes 9–12"][self.study.reading]
+            ),
+            ("begin", 6),
+            SUB,
+        );
+        if self.drill.is_none() {
+            d.btn(
+                968,
+                530,
+                274,
+                35,
+                "Cambiar zona del quiz",
+                ("reading_range", 0),
+                SUB,
+            );
+        }
         if let Some(i) = self.drill {
             d.t(
                 257,
@@ -1038,7 +1183,7 @@ impl App {
                 )
             }
         } else {
-            d.card(257, 554, 985, 205);
+            d.card(257, 569, 985, 190);
             d.t(281, 572, 550, "Clave de Fa", 22, ICE, true);
             d.para(281,615,435,129,"De abajo arriba, las líneas son Sol, Si, Re, Fa, La. Los espacios son La, Do, Mi, Sol. El bajo suena una octava más grave de lo escrito.",18,FG);
             d.t(759, 572, 454, "Cuenta el pulso", 22, SUN, true);
@@ -1351,6 +1496,10 @@ impl App {
         d.para(257,702,964,70,"Marca solo las casillas encendidas. Usa Espacio o el botón. El resultado mide tus toques y puede incluir la latencia de audio.",18,DIM);
     }
     fn mic_ui(&self, d: &mut Canvas) {
+        if self.vault.details {
+            self.take_details(d);
+            return;
+        }
         let listening = self.mic.is_some();
         let slot = self.idx[12];
         d.chrome(257, 132, |d| {
@@ -1384,9 +1533,10 @@ impl App {
                 GREEN,
             );
         });
+        let (annotated, start) = self.annotated();
         staff(
             d,
-            &self.line,
+            &annotated,
             257,
             175,
             985,
@@ -1396,7 +1546,7 @@ impl App {
             self.tabs,
             self.abc(),
             self.strings(),
-            0,
+            start,
         );
         d.select(
             257,
@@ -1490,7 +1640,17 @@ impl App {
                     "Pulsa una sola cuerda".into()
                 }
             } else {
-                "El micrófono está apagado".into()
+                if self.monitor.ready {
+                    if self.monitor.limiting {
+                        "Picos fuertes   ·   Si el rojo persiste, baja con −".into()
+                    } else if self.monitor.signal {
+                        "HX Stomp → Razer   ·   Señal de bajo".into()
+                    } else {
+                        "HX Stomp → Razer   ·   Toca una cuerda".into()
+                    }
+                } else {
+                    "El afinador está apagado".into()
+                }
             },
             18,
             FG,
@@ -1547,7 +1707,8 @@ impl App {
             ("clearcal", 0),
             SUB,
         );
-        d.para(738,741,501,52,"Análisis aproximado. Las tomas se borran al salir. Guarda las que quieras conservar en WAV.",16,DIM);
+        d.btn(731, 743, 245, 39, "Detalles A/B", ("details", 0), ICE);
+        d.btn(988, 743, 254, 39, "Guardar todo", ("save_all", 0), SUB);
     }
     fn selector(&self, d: &mut Canvas) {
         let open = self.menu.is_some();
@@ -1571,6 +1732,7 @@ impl App {
                 for (i, label) in EXERCISES.iter().enumerate() {
                     let y = 24 + i as i32 * 33;
                     d.hit(0, y, 216, 33, ("choose", i as i32));
+                    *d.labels.last_mut().unwrap() = label.to_string();
                     if i == row {
                         d.rect(1, y, 214, 33, 3, 0xc6c6c6);
                     }
@@ -1730,7 +1892,21 @@ impl App {
             on(self.p["reduce"].yes()),
         );
         self.update_controls(d);
-        d.para(257,638,976,78,"1 a 4   ·   Responder preguntas              Enter   ·   Avanzar              Esc   ·   Detener\nEspacio   ·   Marcar el pulso en Ritmo        Tab   ·   Recorrer controles\nEl progreso se guarda en este equipo. Solo se consulta la versión publicada en GitHub.",16,DIM);
+        d.btn(
+            257,
+            638,
+            449,
+            46,
+            if self.vault.recover {
+                "Recuperación de tomas · Activa"
+            } else {
+                "Recuperación de tomas · Apagada"
+            },
+            ("recover", 0),
+            if self.vault.recover { GREEN } else { SUB },
+        );
+        d.para(724,635,504,73,"Si la activas, Pulso guarda copias de audio solo en este PC. Desactivarla conserva las copias existentes.",16,DIM);
+        d.btn(1065, 725, 177, 50, "Audio", ("go", 11), SUB);
         d.btn(257, 725, 272, 50, "Importar progreso", ("import", 0), LILAC);
         d.btn(544, 725, 265, 50, "Exportar copia", ("export", 0), SUB);
         d.btn(825, 725, 225, 50, "Licencia MIT", ("license", 0), SUB);
@@ -1748,7 +1924,7 @@ impl App {
             .filter(|i| self.p["lab"]["steps"][&i.to_string()]["mastered"].yes())
             .count();
         for (i, (s, t)) in [
-            ("Lecciones", format!("{done} / 24")),
+            ("Quizzes de ruta", format!("{done} / 24")),
             ("Dominadas", format!("{mastered} / 240")),
             ("Acierto en PC", accuracy),
             (
@@ -1762,7 +1938,22 @@ impl App {
             let x = 257 + 250 * i as i32;
             d.card(x, 108, 235, 114);
             d.t(x + 20, 124, 192, s, 16, DIM, true);
-            d.t(x + 20, 157, 200, t, 30, [GREEN, ICE, SUN, LILAC][i], true)
+            d.t(x + 20, 157, 200, t, 30, [GREEN, ICE, SUN, LILAC][i], true);
+            if i == 3 {
+                d.t(
+                    x + 13,
+                    196,
+                    212,
+                    format!(
+                        "Escucha {} min  ·  Pausa {} min",
+                        self.p["listening"][&date()].n() / 60,
+                        self.p["idle"][&date()].n() / 60
+                    ),
+                    13,
+                    DIM,
+                    false,
+                );
+            }
         }
         d.card(257, 246, 481, 397);
         d.t(279, 264, 421, "Últimas rondas", 22, FG, true);
@@ -1782,7 +1973,27 @@ impl App {
                 GREEN,
                 true,
             );
-            d.t(593, y, 126, format!("{} ms", r["ms"].n()), 16, DIM, false)
+            d.t(
+                588,
+                y,
+                144,
+                if r["ms"].n() == 0 && r["timed"].n() == 0 {
+                    "Sin medición".into()
+                } else {
+                    format!(
+                        "{} {} ms",
+                        if r["metric"].s() == "beat" {
+                            "Error"
+                        } else {
+                            "Resp."
+                        },
+                        r["ms"].n()
+                    )
+                },
+                14,
+                DIM,
+                false,
+            )
         }
         d.card(758, 246, 484, 397);
         d.t(780, 264, 430, "Bitácora", 22, FG, true);
@@ -1888,7 +2099,15 @@ impl App {
                 495,
                 923,
                 65,
-                if r.points == r.count {
+                if r.kind == 1 && r.points == 2 {
+                    if self.p["done"].count() == 24 {
+                        "¡Terminaste los 24 quizzes! Revisa tu ejecución en Taller."
+                    } else {
+                        "¡Quiz superado! Puedes continuar o volver a tocar esta lección."
+                    }
+                } else if r.kind == 1 {
+                    "Repasa el ejemplo y vuelve a intentarlo. Para avanzar necesitas dos aciertos."
+                } else if r.points == r.count {
                     "Muy bien. Prueba otra tonalidad o reduce el tiempo."
                 } else {
                     "Vuelve al ejemplo y explica tus errores en voz alta."
@@ -1902,12 +2121,12 @@ impl App {
                 614,
                 298,
                 58,
-                if r.kind == 1 && r.points == 2 {
+                if r.kind == 1 && r.points == 2 && self.p["done"].count() < 24 {
                     "Siguiente lección"
                 } else {
                     "Volver"
                 },
-                if r.kind == 1 && r.points == 2 {
+                if r.kind == 1 && r.points == 2 && self.p["done"].count() < 24 {
                     ("continue", 0)
                 } else {
                     ("back", 0)

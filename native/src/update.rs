@@ -326,7 +326,7 @@ impl App {
         }
     }
     pub fn check_updates(&mut self, manual: bool) {
-        if self.update.rx.is_some() {
+        if cfg!(feature = "preview") || self.update.rx.is_some() {
             return;
         }
         let (tx, rx) = mpsc::channel();
@@ -340,6 +340,9 @@ impl App {
         });
     }
     pub fn request_update(&mut self) {
+        if cfg!(feature = "preview") {
+            return;
+        }
         let Some(release) = self.update.ready().cloned() else {
             return;
         };
@@ -348,14 +351,18 @@ impl App {
         }
         if self.update_blocked() {
             self.update.close();
-            self.say("Termina la ronda o la captura y guarda tu trabajo antes de actualizar.");
+            self.say(if self.monitor.active() {
+                "Apaga la escucha en vivo antes de actualizar."
+            } else {
+                "Termina la ronda o la captura y guarda tu trabajo antes de actualizar."
+            });
             return;
         }
-        let takes = if self.takes.iter().any(|t| !t.is_empty()) {
-            "\n\nTienes tomas en memoria. Se perderán al reiniciar. Pulsa No y guárdalas en WAV antes de continuar."
-        } else {
-            ""
-        };
+        if self.pending() && !self.save_all() {
+            self.update.close();
+            return;
+        }
+        let takes = "";
         let is_installed = install::location()
             .ok()
             .map(|p| p.join("Pulso.exe"))
@@ -438,8 +445,10 @@ impl App {
     fn update_blocked(&self) -> bool {
         self.readonly
             || self.mic.is_some()
+            || self.monitor.active()
             || self.journal.is_some()
             || self.quiz.is_some()
+            || self.game.is_some()
             || self.play.is_some()
             || self.drill.is_some()
             || self.learn.is_some()
@@ -601,6 +610,19 @@ impl App {
     }
     pub fn update_controls(&self, d: &mut Canvas) {
         d.card(257, 496, 985, 134);
+        if cfg!(feature = "preview") {
+            d.t(
+                281,
+                512,
+                875,
+                format!("{VERSION}   ·   Prueba local"),
+                19,
+                FG,
+                true,
+            );
+            d.para(281,555,916,66,"Tu progreso de prueba se guarda aparte. Las actualizaciones están desactivadas en esta copia. Para escuchar la HX por los Razer, pulsa Oír bajo junto al metrónomo.",17,DIM);
+            return;
+        }
         d.t(
             281,
             512,
@@ -744,7 +766,16 @@ mod tests {
         let art = Art::new();
         let mut d = Canvas::screen(1280, 840);
         app.render(&mut d, &art);
-        assert!(d.hits.iter().any(|h| h.a.0 == "update"));
+        assert_eq!(
+            d.hits.iter().any(|h| h.a.0 == "update"),
+            !cfg!(feature = "preview")
+        );
+        if cfg!(feature = "preview") {
+            assert_ne!(data::home(), data::installed_profile());
+            app.check_updates(true);
+            app.request_update();
+            assert!(app.update.rx.is_none() && !app.update.busy);
+        }
         app.act(("updates", 0));
         app.render(&mut d, &art);
         assert!(!d.hits.iter().any(|h| h.a.0 == "update"));

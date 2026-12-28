@@ -5,11 +5,11 @@
 <h1 align="center">Pulso</h1>
 
 <blockquote>
-  <p align="center">Estudio de bajo eléctrico y armonía jazz en español. Aprende a leer en clave de Fa,<br>reconoce armaduras y toca tus primeras líneas con una banda de práctica.</p>
+  <p align="center">Estudio de bajo eléctrico y armonía jazz en español.<br>Lee en clave de Fa, entrena el oído y compara tus propias tomas, una lección a la vez.</p>
 </blockquote>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.6"><img alt="Versión 4.0.6" src="https://img.shields.io/badge/versi%C3%B3n-v4.0.6-c4fa68?style=flat-square"></a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.1.0"><img alt="Versión 4.1.0" src="https://img.shields.io/badge/versi%C3%B3n-v4.1.0-c4fa68?style=flat-square"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml"><img alt="Compilación y pruebas de Windows" src="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/blob/main/LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-7eddbc?style=flat-square"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-6cbaef?style=flat-square">
@@ -21,12 +21,13 @@
   <a href="https://github.com/Mrgamessurvivor/Pulso/blob/main/VERSIONES.md">Historial de versiones</a> ·
   <a href="https://github.com/Mrgamessurvivor/Pulso/releases">Releases</a> ·
   <a href="https://github.com/Mrgamessurvivor/Pulso/tree/main/native">Documentación</a> ·
-  <a href="https://github.com/Mrgamessurvivor/Pulso/blob/main/ARMADURAS.md">Armaduras y escalas</a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/blob/main/ARMADURAS.md">Armaduras y escalas</a> ·
+  <a href="https://github.com/Mrgamessurvivor/Pulso/blob/main/native/MEJORAS.md">50 mejoras</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.6/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
-  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.6/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.6/SHA256SUMS.txt">Verificar archivos</a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.0/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
+  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.0/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.0/SHA256SUMS.txt">Verificar archivos</a>
 </p>
 
 <p align="center">
@@ -34,9 +35,15 @@
   <br><sub>Panel diario generado por <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/panel.yml">GitHub Actions</a> con datos del repositorio.</sub>
 </p>
 
+## Novedades de 4.1.0
+
+**Mi ruta** reúne cinco juegos, un taller por lección y una guía para tocar con tu bajo. Puedes empezar sin conectar nada. Las tomas A y B permanecen en su lección y una interpretación completa puede ganar una estrella. Para conservar el audio al cerrar, activa **Ajustes → Recuperación de tomas** o guárdalo en WAV.
+
+[Conoce los cambios de esta versión](native/RELEASE.md) · [Revisa las 50 mejoras](native/MEJORAS.md)
+
 ## Actualizar desde Windows
 
-**Pulso 4.0.6** adapta el menú lateral y los controles al tamaño de la ventana y a la escala de Windows. El botón amarillo solo aparece cuando hay una versión estable más reciente. Puedes elegir **Actualizar y reiniciar** o **Más tarde**. Si lo aplazas, la flecha te permite volver al aviso desde cualquier sección.
+El botón amarillo solo aparece cuando hay una versión estable más reciente. Elige **Actualizar y reiniciar** o **Más tarde**. Si lo aplazas, la flecha te permite volver al aviso desde cualquier sección.
 
 ![Pulso en pantalla panorámica](native/docs/pantalla.png)
 
@@ -127,4 +134,4 @@ Se genera `build/Pulso.html` y su verificación `build/SHA256SUMS.txt`. También
 
 </details>
 
-<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.6">Pulso · v4.0.6</a></p>
+<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.1.0">Pulso · v4.1.0</a></p>

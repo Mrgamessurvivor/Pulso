@@ -1,13 +1,20 @@
 #![windows_subsystem = "windows"]
+mod accessible;
 mod app;
 mod audio;
+mod coach;
 mod data;
 mod draw;
 mod files;
+mod game_ui;
+mod games;
 mod guide;
 mod install;
+mod monitor;
 mod music;
 mod paint;
+mod practice;
+mod takes;
 mod ui;
 mod update;
 mod visual;
@@ -124,6 +131,10 @@ impl State {
         if self.app.update.busy {
             return true;
         }
+        if code == VK_F6 && !self.app.window.is_null() {
+            self.controls_menu();
+            return true;
+        }
         if self.app.update.notice {
             match code {
                 VK_ESCAPE => {
@@ -222,6 +233,10 @@ impl State {
             self.act(("menu", 0));
             return true;
         }
+        if code == VK_ESCAPE && self.app.monitor.active() && self.app.journal.is_none() {
+            self.act(("monitor", 0));
+            return true;
+        }
         if code == VK_ESCAPE {
             self.act(("back", 0));
             return true;
@@ -251,8 +266,14 @@ impl State {
             };
             return true;
         }
-        if code == VK_RETURN && self.c.focus < n {
+        if matches!(code, VK_RETURN | VK_SPACE) && self.c.focus < n {
             self.act(self.c.hits[self.c.focus].a);
+            return true;
+        }
+        if self.app.game.is_some() {
+            if let Some(action) = self.app.game_key(code) {
+                self.act(action);
+            }
             return true;
         }
         if self.app.quiz.is_some() {
@@ -300,6 +321,7 @@ impl State {
                     paint::present(dc, self.c.dc, ps.rcPaint);
                 }
                 EndPaint(h, &ps);
+                self.announce(h);
                 return Some(0);
             }
             WM_MOUSEWHEEL if self.app.update.panel => return Some(0),
@@ -350,6 +372,7 @@ impl State {
                 return Some(1);
             }
             WM_LBUTTONDOWN => {
+                self.app.study.touch();
                 self.track(l);
                 self.down = self.hit();
                 if self.down == Some(("rail", 0)) {
@@ -363,6 +386,9 @@ impl State {
                 }
                 self.c.press = true;
                 SetCapture(h);
+                if self.down == Some(("g_tap", 0)) {
+                    self.app.act(("g_tap", 0));
+                }
                 if self.down == Some(("tap", 0)) {
                     self.app.tap()
                 }
@@ -375,12 +401,18 @@ impl State {
                     if a.0 == "drag" {
                         self.app.move_thumb(self.c.cursor.1 - a.1)
                     }
-                    if Some(a) == self.hit() && a.0 != "tap" {
+                    if Some(a) == self.hit() && !matches!(a.0, "tap" | "g_tap") {
                         self.act(a)
                     }
                 }
             }
+            WM_SETFOCUS => {
+                self.app.study.touch();
+            }
             WM_KILLFOCUS => {
+                self.app.study.focused = false;
+                self.app.pause_game();
+                self.app.end_follow();
                 if self.app.update.panel {
                     self.app.update.panel = false;
                     self.c.focus = usize::MAX;
@@ -391,6 +423,7 @@ impl State {
                 self.c.press = false;
             }
             WM_KEYDOWN => {
+                self.app.study.touch();
                 if l & (1 << 30) != 0
                     && w != VK_BACK as usize
                     && !(self.app.is_list() && matches!(w as u16, VK_UP | VK_DOWN))
@@ -424,6 +457,7 @@ impl State {
                     dirty |= self.app.announce_update();
                 }
                 if self.app.update.restart {
+                    self.app.monitor.stop();
                     self.app.stop();
                     self.app.halt_mic();
                     DestroyWindow(h);
@@ -443,9 +477,23 @@ impl State {
                     }
                     self.app.update.cancel();
                 }
-                if self.app.mic.is_some() || self.app.takes.iter().any(|t| !t.is_empty()) {
-                    if !files::confirm(h,"Las tomas A y B están en memoria. ¿Cerrar Pulso? Guarda en WAV lo que quieras conservar antes de salir."){return Some(0)}
+                if self.app.live
+                    && !files::confirm(
+                        h,
+                        "Hay una captura en curso. ¿Detenerla para revisar el cierre?",
+                    )
+                {
+                    return Some(0);
                 }
+                self.app.halt_mic();
+                if self.app.pending() {
+                    match MessageBoxW(h,wide("¿Guardar todas las tomas pendientes por lección antes de salir? Sí guarda en WAV. No descarta las pendientes. Cancelar vuelve a Pulso.").as_ptr(),wide("Pulso · Mis tomas").as_ptr(),MB_YESNOCANCEL|MB_DEFBUTTON3|MB_ICONQUESTION){
+                        IDYES if self.app.save_all()=>(),
+                        IDNO=>(),
+                        _=>return Some(0)
+                    }
+                }
+                self.app.monitor.stop();
                 self.app.persist();
                 self.app.stop();
                 self.app.halt_mic();
@@ -496,7 +544,7 @@ fn main() {
         if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--verify-github")) {
             std::process::exit(if update::verify_online() { 0 } else { 1 })
         }
-        if install::dispatch() {
+        if !cfg!(feature = "preview") && install::dispatch() {
             return;
         }
         if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--self-test")) {
@@ -509,10 +557,28 @@ fn main() {
                 app.render(&mut c, &art);
                 assert!(c.hits.len() > 15 && c.pixels().len() == 1024 * 672 * 4)
             }
+            app.go(1);
+            app.act(("g_hub", 0));
+            app.render(&mut c, &art);
+            assert_eq!(c.hits.iter().filter(|h| h.a.0 == "g_play").count(), 5);
+            for k in [0, 1, 3] {
+                app.act(("g_play", k));
+                app.render(&mut c, &art);
+                assert!(c.hits.iter().any(|h| matches!(h.a.0, "g_note" | "g_flip")));
+            }
             return;
         }
-        let class = wide("Pulso.Native.4");
-        let title = wide("Pulso  ·  Bajo y armonía jazz");
+        let (class, title) = if cfg!(feature = "preview") {
+            (
+                wide("Pulso.Native.Preview"),
+                wide(&format!("{VERSION}  ·  Prueba local  ·  Juegos")),
+            )
+        } else {
+            (
+                wide("Pulso.Native.4"),
+                wide("Pulso  ·  Bajo y armonía jazz"),
+            )
+        };
         let guard = CreateMutexW(null(), 0, class.as_ptr());
         if !guard.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
             let h = FindWindowW(class.as_ptr(), null());
@@ -557,13 +623,29 @@ fn main() {
             return;
         }
         let existing = data::home().exists();
-        let p = files::bounded(&data::home(), 12_000_000)
+        let source = if cfg!(feature = "preview") && !existing {
+            data::installed_profile()
+        } else {
+            data::home()
+        };
+        let p = files::bounded(&source, 12_000_000)
             .ok()
             .and_then(|s| data::read(std::str::from_utf8(&s).ok()?));
         let readonly = existing && p.is_none();
         let mut app = App::new(p.unwrap_or_else(data::fresh));
         app.readonly = readonly;
         app.window = h;
+        app.load_levels();
+        app.load_recovery();
+        if cfg!(feature = "preview")
+            && std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--juegos"))
+        {
+            app.idx[1] = 0;
+            app.go(1);
+            app.act(("g_hub", 0));
+        } else if cfg!(feature = "preview") && !app.p["coach"]["introduced"].yes() {
+            app.go(1);
+        }
         let art = Art::new();
         app.entry = Instant::now();
         STATE.with(|s| {

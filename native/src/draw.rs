@@ -89,6 +89,9 @@ impl Hit {
 }
 pub const SCREEN_H: i32 = 840;
 pub const VERSION: &str = concat!("Pulso · v", env!("CARGO_PKG_VERSION"));
+#[cfg(feature = "preview")]
+pub const RELEASE: &str = "https://github.com/Mrgamessurvivor/Pulso/releases";
+#[cfg(not(feature = "preview"))]
 pub const RELEASE: &str = concat!(
     "https://github.com/Mrgamessurvivor/Pulso/releases/tag/v",
     env!("CARGO_PKG_VERSION")
@@ -109,6 +112,8 @@ pub struct Canvas {
     local: bool,
     fonts: Vec<(i32, i32, HFONT)>,
     pub hits: Vec<Hit>,
+    pub labels: Vec<String>,
+    pub spoken: String,
     pub cursor: (i32, i32),
     pub focus: usize,
     pub press: bool,
@@ -157,6 +162,8 @@ impl Canvas {
                 local: false,
                 fonts: vec![],
                 hits: vec![],
+                labels: vec![],
+                spoken: String::new(),
                 cursor: (-1, -1),
                 focus: usize::MAX,
                 press: false,
@@ -523,11 +530,20 @@ impl Canvas {
             Hit { x, y, w, h, a }
         };
         let b = k.has(self.cursor) || self.hits.len() == self.focus;
+        self.labels.truncate(self.hits.len());
+        self.labels.push(String::new());
         self.hits.push(k);
         b
     }
     pub fn btn(&mut self, x: i32, y: i32, w: i32, h: i32, label: impl AsRef<str>, a: Act, c: u32) {
         let over = self.hit(x, y, w, h, a);
+        *self.labels.last_mut().unwrap() = match label.as_ref() {
+            "‹" => "Anterior".into(),
+            "›" => "Siguiente".into(),
+            "+" => "Aumentar".into(),
+            "−" | "-" => "Disminuir".into(),
+            s => s.into(),
+        };
         let bg = if over {
             mix(
                 c,
@@ -548,8 +564,10 @@ impl Canvas {
     pub fn select(&mut self, x: i32, y: i32, w: i32, name: impl AsRef<str>, key: &'static str) {
         self.rect(x, y, w, 42, 11, SUB);
         self.btn(x, y, 36, 42, "‹", (key, -1), SUB);
-        self.center(x + 35, y, w - 70, 42, name, 16, FG);
+        *self.labels.last_mut().unwrap() = format!("Anterior. Actual {}", name.as_ref());
+        self.center(x + 35, y, w - 70, 42, name.as_ref(), 16, FG);
         self.btn(x + w - 36, y, 36, 42, "›", (key, 1), SUB);
+        *self.labels.last_mut().unwrap() = format!("Siguiente. Actual {}", name.as_ref());
     }
     pub fn finish(&mut self) {
         if let Some(k) = self.hits.get(self.focus).copied() {

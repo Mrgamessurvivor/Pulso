@@ -75,7 +75,26 @@ impl Mixer {
             )
         }
     }
+    pub fn pattern(&mut self, count: usize, meter: usize, mode: i32, lead: usize) {
+        for i in 0..count {
+            let pulse = i % meter;
+            let backbeat = matches!(pulse, 1 | 3);
+            if i >= lead && mode == 2 && !backbeat {
+                continue;
+            }
+            let strong = if i < lead || mode == 0 {
+                pulse == 0
+            } else {
+                backbeat
+            };
+            self.add(i as f32, 0.3, if strong { 91 } else { 84 }, 2, 0.47)
+        }
+    }
     pub fn line(&mut self, line: &Line, mut start: f32) {
+        for &(beat, len, m) in &line.plan.voices {
+            self.add(start + beat, len, m, 1, 0.20);
+        }
+
         for (&m, &d) in line.notes.iter().zip(&line.dur) {
             self.add(start, d * 0.94, m, 0, 0.63);
             start += d
@@ -141,18 +160,33 @@ const HEAD: u32 = std::mem::size_of::<WAVEHDR>() as u32;
 pub struct Output {
     h: HWAVEOUT,
     block: Chunk,
+    intro: Option<Chunk>,
 }
 impl Output {
-    pub fn start(samples: Vec<i16>, repeat: bool) -> Option<Self> {
+    pub fn start(mut samples: Vec<i16>, repeat: bool, lead: usize) -> Option<Self> {
         unsafe {
             let mut h = null_mut();
             if waveOutOpen(&mut h, WAVE_MAPPER, &fmt(), 0, 0, 0) != 0 {
                 return None;
             }
+            let intro = if repeat && lead > 0 && lead < samples.len() {
+                let tail = samples.split_off(lead);
+                Some(Chunk::new(std::mem::replace(&mut samples, tail)))
+            } else {
+                None
+            };
             let mut t = Self {
                 h,
                 block: Chunk::new(samples),
+                intro,
             };
+            if let Some(intro) = t.intro.as_mut() {
+                let header = &mut *intro.head;
+                if waveOutPrepareHeader(h, header, HEAD) != 0 || waveOutWrite(h, header, HEAD) != 0
+                {
+                    return None;
+                }
+            }
             let p = &mut *t.block.head;
             if repeat {
                 p.dwFlags = WHDR_BEGINLOOP | WHDR_ENDLOOP;
@@ -185,6 +219,9 @@ impl Drop for Output {
     fn drop(&mut self) {
         unsafe {
             waveOutReset(self.h);
+            if let Some(i) = self.intro.as_mut() {
+                waveOutUnprepareHeader(self.h, &mut *i.head, HEAD);
+            }
             waveOutUnprepareHeader(self.h, &mut *self.block.head, HEAD);
             waveOutClose(self.h);
         }
@@ -359,7 +396,11 @@ pub fn attacks(samples: &[i16]) -> Vec<usize> {
     }
     peaks
 }
+#[cfg(test)]
 pub fn calibration(data: &[i16]) -> Option<i32> {
+    calibration_stats(data).map(|a| a.0)
+}
+pub fn calibration_stats(data: &[i16]) -> Option<(i32, u32)> {
     let peaks = attacks(data);
     let mut offsets = Vec::new();
     for t in 4..12 {
@@ -382,8 +423,9 @@ pub fn calibration(data: &[i16]) -> Option<i32> {
     let med = offsets[offsets.len() / 2];
     let mut dev: Vec<_> = offsets.iter().map(|v| v.abs_diff(med)).collect();
     dev.sort();
-    (dev[dev.len() / 2] <= 65).then_some(med)
+    (dev[dev.len() / 2] <= 65).then_some((med, dev[dev.len() / 2]))
 }
+#[cfg(test)]
 pub fn evaluate(data: &[i16], line: &Line, bpm: i32, cal: i32) -> (usize, usize, usize) {
     let mut at = attacks(data);
     let mut correct = 0;

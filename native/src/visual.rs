@@ -1,7 +1,7 @@
 //! Vector bass notation and frame-based export. All musical time is in quarter notes.
 use crate::{app::App, draw::*, music::*};
 use windows_sys::Win32::{Foundation::GlobalFree, Graphics::Gdi::*, UI::Controls::Dialogs::*};
-fn clef(d: &Canvas, x: i32, y: i32) {
+pub(crate) fn clef(d: &Canvas, x: i32, y: i32) {
     d.dot(x + 8, y + 2, 11, 11, INK);
     d.dot(x + 17, y, 29, 24, INK);
     d.dot(x + 14, y + 2, 22, 22, PAPER);
@@ -69,7 +69,7 @@ pub fn signature(d: &mut Canvas, x: i32, y: i32, w: i32, h: i32, f: i32, t: f32)
         }
     });
 }
-fn step(m: i32) -> (i32, i32) {
+pub(crate) fn step(m: i32) -> (i32, i32) {
     let p = m % 12;
     let j = BASE.iter().position(|&v| v >= p).unwrap();
     ((m / 12 - 2) * 7 + j as i32 - 4, p - BASE[j])
@@ -89,11 +89,10 @@ pub fn staff(
     mut start: usize,
 ) {
     d.notation(x, y, w, h, |d| {
-        if selected != usize::MAX {
-            start = selected / 8 * 8
-        }
+        let (from, end) = l.window(start, selected);
+        start = from;
         let mut base = y + (h - if hidden { 0 } else { 41 }) / 2 + 28;
-        let span = &l.notes[start.min(l.notes.len())..(start + 8).min(l.notes.len())];
+        let span = &l.notes[start..end];
         if !hidden && h < 191 && span.iter().any(|&m| (1..=25).contains(&m)) {
             base -= 13
         }
@@ -123,16 +122,16 @@ pub fn staff(
             25,
             INK,
         );
-        let space = (w - 124) / (l.notes.len().saturating_sub(start).clamp(1, 8) as i32);
+        let space = (w - 124) / ((end - start).max(1) as i32);
         let mut beat = 0f32;
         let mut memory = [0; 40];
-        for (i, (&m, &len)) in l.notes.iter().zip(&l.dur).take(start + 8).enumerate() {
+        for (i, (&m, &len)) in l.notes.iter().zip(&l.dur).take(end).enumerate() {
             let bar = beat % l.meter as f32 == 0.;
             beat += len;
             if bar {
                 memory.fill(0)
             }
-            let (p, alter) = step(m);
+            let (p, alter) = l.plan.spelling.get(i).copied().unwrap_or_else(|| step(m));
             let j = (p + 10).clamp(0, 39) as usize;
             let sign = alter != memory[j];
             if m != 0 {
@@ -149,6 +148,10 @@ pub fn staff(
             }
             if i == selected {
                 d.rect(u - 23, y + 6, 46, 5, 2, 0x00815a)
+            }
+            let annotation = l.plan.annotations.get(i).filter(|s| !s.is_empty());
+            if let Some(msg) = annotation {
+                d.center(u - space / 2, y + h - 25, space, 21, msg, 14, 0xa32c27);
             }
             if m == 0 {
                 let by = base - 28;
@@ -180,7 +183,10 @@ pub fn staff(
                     }
                 }
                 if sign {
-                    accidental(d, u - 20, v, alter)
+                    if alter.abs() > 1 {
+                        accidental(d, u - 31, v, alter.signum());
+                    }
+                    accidental(d, u - 20, v, alter.signum())
                 }
                 d.dot(u, v, 18, 13, c);
                 if len >= 2. {
@@ -200,15 +206,24 @@ pub fn staff(
                     d.dot(u + 16, v - if p % 2 == 0 { 6 } else { 0 }, 5, 5, c)
                 }
             });
-            if !hidden {
-                d.center(u - space / 2, y + h - 49, space, 23, note(m, abc), 17, c);
-                if tabs {
+            let hinted = l.plan.hint == Some(i);
+            if hinted || (!hidden && l.plan.hint.is_none()) {
+                d.center(
+                    u - space / 2,
+                    y + h - 49,
+                    space,
+                    23,
+                    l.display(i, abc),
+                    17,
+                    c,
+                );
+                if (tabs || hinted) && annotation.is_none() {
                     d.center(
                         u - space / 2,
                         y + h - 27,
                         space,
                         18,
-                        position(m, n, abc),
+                        l.finger(i, n, abc),
                         14,
                         c,
                     )
@@ -378,7 +393,8 @@ pub fn print(a: &App) -> Result<(), String> {
         let h = GetDeviceCaps(dc, VERTRES as i32);
         let width = (w * 9 / 10).min((h - 40) * 4 / 5);
         let mut c = Canvas::new(2560, 1600);
-        for page in 0..a.line.notes.len().div_ceil(32) {
+        let systems = a.line.pages();
+        for page in 0..systems.len().div_ceil(4) {
             if !ok || StartPage(dc) <= 0 {
                 ok = false;
                 break;
@@ -399,8 +415,7 @@ pub fn print(a: &App) -> Result<(), String> {
                 true,
             );
             for i in 0..4 {
-                let start = page * 32 + 8 * i;
-                if start < a.line.notes.len() {
+                if let Some(&start) = systems.get(page * 4 + i) {
                     staff(
                         &mut c,
                         &a.line,

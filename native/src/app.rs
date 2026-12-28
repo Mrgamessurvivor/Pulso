@@ -68,10 +68,11 @@ pub struct App {
     pub entry: Instant,
     pub hover: Instant,
     pub msg: String,
+    pub audio_notice: bool,
     pub stamp: Instant,
     pub window: HWND,
-    pub started: Instant,
-    pub seconds: u64,
+    pub study: crate::practice::Study,
+    pub vault: crate::takes::Vault,
     pub readonly: bool,
     pub idx: [usize; 24],
     pub f: i32,
@@ -81,6 +82,8 @@ pub struct App {
     pub click: bool,
     pub tabs: bool,
     pub quiz: Option<Round>,
+    pub game: Option<crate::games::Game>,
+    pub coach: crate::coach::Coach,
     pub play: Option<Play>,
     pub line: Line,
     pub fx: [i32; 3],
@@ -95,6 +98,7 @@ pub struct App {
     pub mix: [i32; 3],
     pub taps: Vec<f32>,
     pub score: String,
+    pub monitor: crate::monitor::Monitor,
     pub mic: Option<Mic>,
     pub devices: Vec<String>,
     pub pitch: Option<(i32, f32)>,
@@ -173,10 +177,11 @@ impl App {
             entry: now,
             hover: now,
             msg: "".into(),
+            audio_notice: false,
             stamp: now,
             window: std::ptr::null_mut(),
-            started: now,
-            seconds: 0,
+            study: Default::default(),
+            vault: Default::default(),
             readonly: false,
             idx,
             f: 0,
@@ -186,6 +191,8 @@ impl App {
             click: true,
             tabs: true,
             quiz: None,
+            game: None,
+            coach: Default::default(),
             play: None,
             line: starter(1),
             fx,
@@ -200,6 +207,7 @@ impl App {
             mix: [64, 52, 60],
             taps: vec![],
             score: String::new(),
+            monitor: Default::default(),
             mic: None,
             devices: vec![],
             pitch: None,
@@ -244,6 +252,7 @@ impl App {
         )
     }
     pub fn say(&mut self, m: impl Into<String>) {
+        self.audio_notice = false;
         self.msg = m.into();
         self.stamp = Instant::now()
     }
@@ -251,27 +260,25 @@ impl App {
         if self.readonly {
             return;
         }
-        let now = self.started.elapsed().as_secs();
-        let day = date();
-        let v = &mut self.p["seconds"][&day];
-        *v = (v.n().saturating_add((now - self.seconds) as i32)).into();
-        self.seconds = now;
+        self.study.account(&mut self.p);
+        self.remember_position();
         if save(&home(), &export(&self.p)).is_err() {
             self.say("No se pudo guardar. Exporta el progreso antes de salir.")
         }
         self.last_save = Instant::now();
     }
     pub fn refresh_line(&mut self) {
+        self.end_follow();
+        self.coach.clear();
         let i = self.idx[self.page];
         self.line = match self.page {
-            1 => {
-                let a = &self.c.route[i];
-                if i == 0 {
-                    Line::new(open(self.strings()))
-                } else {
-                    Line::from(a[6], a[7])
-                }
-            }
+            1 => crate::practice::lesson(
+                &self.c,
+                i,
+                self.strings(),
+                self.study.key,
+                self.study.variant,
+            ),
             2 => {
                 let a = &self.c.academy[i];
                 Line::from(a[5], a[6])
@@ -322,10 +329,25 @@ impl App {
         }
     }
     pub fn go(&mut self, i: usize) {
+        if self.page == 1 {
+            self.remember_position();
+        }
+        self.exit_games();
+        self.study.tutor = None;
+        self.study.cut = None;
+        self.study.resume = None;
+        self.study.panel = false;
+        if !matches!(i, 3 | 11) {
+            self.study.return_to = false
+        }
         self.stop();
         self.halt_mic();
         self.quiz = None;
         self.update.close();
+        if self.vault.details {
+            self.monitor.analyze(false);
+            self.vault.details = false;
+        }
         self.page = i;
         self.entry = Instant::now();
         self.msg.clear();
@@ -339,9 +361,14 @@ impl App {
             self.midi_count = Midi::count() as usize;
             self.idx[14] %= self.midi_count.max(1)
         }
+        if i == 1 {
+            self.idx[6] = 0;
+        }
         if i == 11 {
             self.devices = Mic::devices();
-            self.idx[11] %= self.devices.len()
+            self.idx[11] %= self.devices.len();
+            self.switch_bank();
+            self.device_settings();
         }
         if i == 2 {
             self.hidden = self.c.academy[self.idx[2]][0] == "Oído y transcripción"
@@ -356,9 +383,15 @@ impl App {
     }
     pub fn start(&mut self, a: Act, s: Vec<i16>, lead: f32, repeat: bool) {
         self.stop();
+        #[cfg(test)]
+        if self.window.is_null() {
+            return;
+        }
         let bpm = self.bpm();
         let beats = s.len() as f32 / RATE as f32 * bpm as f32 / 60.;
-        if let Some(out) = Output::start(s, repeat) {
+        if let Some(out) =
+            Output::start(s, repeat, (lead * RATE as f32 * 60. / bpm as f32) as usize)
+        {
             self.play = Some(Play {
                 out,
                 start: Instant::now(),
@@ -459,10 +492,11 @@ impl App {
             return;
         }
         self.stop();
+        self.study.reveal = false;
         let (m, lead, looping) = match a.0 {
             "metro" => {
                 let mut m = self.mixer(4.);
-                m.clicks(4, 4, false);
+                m.pattern(4, 4, self.accent(), 0);
                 (m, 0., true)
             }
             "tone" => {
@@ -493,17 +527,18 @@ impl App {
                 } else {
                     0
                 };
-                let len = self.line.len() + lead as f32;
+                let len = self.line.preview_len(a.1 == 0) + lead as f32;
                 let mut m = self.mixer(len);
                 m.line(&self.line, lead as f32);
-                m.clicks(
+                m.pattern(
                     if self.click {
                         len.ceil() as usize
                     } else {
                         lead
                     },
                     self.line.meter as usize,
-                    false,
+                    self.accent(),
+                    lead,
                 );
                 if self.drone {
                     m.add(0., len, self.scale()[0].m, 5, 0.24)
@@ -553,12 +588,36 @@ impl App {
         v["bpm"] = self.bpm().into();
         v["type"] = self.idx[10].into();
         self.p["taps"].list().push(v);
+        let mut row = V::default();
+        row["score"] = hit.into();
+        row["total"] = (count + t.len()).into();
+        row["metric"] = "beat".into();
+        row["ms"] = ((sum / hit.max(1) as f32) as usize).into();
+        row["timed"] = hit.into();
+        row["name"] = "Ritmo".into();
+        row["day"] = date().into();
+        self.p["sessions"].list().insert(0, row);
+        self.p["sessions"].list().truncate(500);
+        if hit > 0 {
+            self.celebrate(
+                if score == 100 {
+                    "¡Ritmo perfecto!"
+                } else {
+                    "Ritmo completado"
+                },
+                format!("{hit} de {count} pulsos a tiempo"),
+            );
+        }
         self.persist()
     }
     fn time(&self) -> f32 {
         if let Some(t) = &self.play {
             let b = t.out.seconds().unwrap_or(t.start.elapsed().as_secs_f32()) * t.bpm as f32 / 60.;
-            (if t.repeat { b % t.beats } else { b }) - t.lead
+            if t.repeat && b >= t.lead {
+                (b - t.lead) % (t.beats - t.lead).max(0.01)
+            } else {
+                b - t.lead
+            }
         } else {
             -99.
         }
@@ -566,6 +625,14 @@ impl App {
     pub fn tick(&mut self) -> bool {
         let mut dirty =
             self.entry.elapsed().as_millis() < 550 || self.hover.elapsed().as_millis() < 540;
+        match self.monitor.poll() {
+            Ok(changed) => dirty |= changed,
+            Err(problem) => {
+                self.say(problem);
+                self.audio_notice = true;
+                dirty = true;
+            }
+        }
         dirty |= self.poll_update();
         if self.last_save.elapsed().as_secs() > 30 {
             self.persist();
@@ -576,19 +643,29 @@ impl App {
             dirty = true
         }
         let b = self.time();
+        let mut completed = false;
         if let Some(p) = &mut self.play {
             dirty = true;
+            completed = p.action.0 == "line" && p.repeat && p.beat > b;
             p.beat = b;
             if !p.repeat
                 && (b + p.lead >= p.beats - 0.003
                     || p.start.elapsed().as_secs_f32() > p.beats * 60. / p.bpm as f32 + 0.4)
             {
+                completed = p.action.0 == "line";
                 if p.action.0 == "rhythm" {
                     self.rhythm_result()
                 }
                 self.stop()
             }
         }
+        if completed {
+            self.heard_example();
+        }
+        dirty |= self.game_tick();
+        dirty |= self.coach_tick();
+        let playing = self.play.is_some() || self.live;
+        self.study.track(playing);
         if let Some(r) = &self.quiz {
             if !r.finished && r.answer.is_none() {
                 dirty = true;
@@ -609,6 +686,8 @@ impl App {
             self.halt_mic();
             return;
         }
+        self.device_settings();
+        self.vault.checkpoint = 0;
         let slot = self.idx[12];
         if record
             && !cal
@@ -637,10 +716,11 @@ impl App {
                 (lead as f32 + self.line.len() + 1.).min(95. * self.take_bpm as f32 / 60.)
             };
             let mut m = Mixer::new(self.take_bpm, len, self.p["volume"].n(), [0; 3]);
-            m.clicks(
+            m.pattern(
                 if cal { 12 } else { (len - 1.).ceil() as usize },
                 lead as usize,
-                false,
+                if cal { 0 } else { self.accent() },
+                lead as usize,
             );
             Some(m.finish())
         } else {
@@ -652,6 +732,7 @@ impl App {
             return;
         }
         self.take_start = Instant::now();
+        self.remember_position();
         self.calibrating = cal;
         self.live = record;
         if let Some(s) = guide {
@@ -695,10 +776,18 @@ impl App {
                 m.data.drain(..n - 4096);
             }
         }
+        self.checkpoint(n);
         if self.live
             && (n > RATE * 95
                 || self.take_start.elapsed().as_secs_f32()
-                    > if self.calibrating { 13.1 } else { 95.1 })
+                    > if self.calibrating {
+                        13.1
+                    } else {
+                        ((self.line.meter as f32 + self.line.len() + 1.) * 60.
+                            / self.take_bpm as f32
+                            + 0.12)
+                            .min(95.1)
+                    })
         {
             self.halt_mic()
         }
@@ -710,11 +799,9 @@ impl App {
             }
             m.poll();
             if self.calibrating {
-                if let Some(offset) = calibration(&m.data) {
-                    self.p["lab"]["cal"] = offset.into();
-                    self.reported = format!(
-                        "Desfase estimado de {offset} ms. Se aplicará a las próximas tomas."
-                    );
+                if let Some((offset, spread)) = calibration_stats(&m.data) {
+                    self.save_cal(offset, spread as i32);
+                    self.reported=format!("Desfase {offset:+} ms   ·   Dispersión {spread} ms   ·   Incluye tu reacción al clic.");
                     self.persist()
                 } else {
                     self.reported="No se detectaron seis ataques estables de La. Se conserva la compensación anterior.".into()
@@ -722,15 +809,7 @@ impl App {
             } else if self.live && m.data.len() > 2000 {
                 let i = self.idx[12];
                 self.takes[i] = std::mem::take(&mut m.data);
-                let (correct, detected, ms) = evaluate(
-                    &self.takes[i],
-                    &self.line,
-                    self.take_bpm,
-                    self.p["lab"]["cal"].n().clamp(-250, 450),
-                );
-                let total = self.line.notes.iter().filter(|&&x| x > 0).count();
-                self.reported=format!("Toma {}    ·    {:.1} s    ·    {detected} ataques alineados    ·    {correct} de {total} notas    ·    {}",["A","B"][i],self.takes[i].len()as f32/RATE as f32,if detected>0{format!("{ms} ms de error medio")}else{"Comprueba la señal".into()});
-                self.results[i] = self.reported.clone();
+                self.review_take(i);
             }
             self.live = false;
             self.calibrating = false;
@@ -739,6 +818,8 @@ impl App {
         }
     }
     pub fn begin(&mut self, k: i32) {
+        self.end_follow();
+        self.coach.clear();
         self.stop();
         let mut r = Round {
             kind: k,
@@ -796,15 +877,22 @@ impl App {
             ),
             4 => ear(self.idx[9], self.abc()),
             6 => {
-                let m = 28 + pick(23) as i32;
+                let strings = open(self.strings());
+                let (m, pos) = if self.study.reading == 0 {
+                    let m = strings[0]
+                        + pick((strings.last().unwrap() + 13 - strings[0]) as usize) as i32;
+                    (m, position(m, self.strings(), self.abc()))
+                } else {
+                    let (lo, num) = [(0, 5), (5, 4), (9, 4)][self.study.reading - 1];
+                    let s = strings[pick(strings.len())];
+                    let fret = lo + pick(num) as i32;
+                    (s + fret, format!("{}/{}", note(s, self.abc()), fret))
+                };
                 let mut q = Q::new(
                     "¿Qué nota lees en clave de Fa?",
                     &note(m, self.abc()),
                     (0..12).map(|i| note(i, self.abc())).collect(),
-                    &format!(
-                        "Puedes tocarla en {}.",
-                        position(m, self.strings(), self.abc())
-                    ),
+                    &format!("Puedes tocarla en {}.", pos),
                 );
                 q.staff = Some(m);
                 q
@@ -866,6 +954,18 @@ impl App {
                 r.times.push(r.elapsed)
             }
         }
+        if let Some(f) = r.q.tone.filter(|_| r.kind == 0) {
+            let rec = &mut self.p["tones"][&f.to_string()];
+            rec["attempts"] = rec["attempts"].n().saturating_add(1).into();
+            if ok {
+                rec["right"] = rec["right"].n().saturating_add(1).into();
+                if elapsed > 0 {
+                    let times = rec["times"].list();
+                    times.insert(0, (elapsed.min(600000) as usize).into());
+                    times.truncate(50);
+                }
+            }
+        }
         if matches!(r.kind, 1 | 3 | 5) {
             let v = &mut self.p["study"][&studyid(r.q.source)];
             let rank = if ok {
@@ -915,6 +1015,27 @@ impl App {
                 .into()
         }
         let mut v = V::default();
+        if r.kind == 0 {
+            let key = format!(
+                "{}-{}-{}-{}-{}-{}-{}",
+                self.idx[4],
+                self.idx[18],
+                self.idx[19],
+                self.idx[20],
+                self.idx[3],
+                self.idx[21],
+                if self.idx[18] == 5 { self.f } else { 0 }
+            );
+            let streak = &mut self.p["speedStreak"][&key];
+            *streak = if r.points * 10 >= r.count * 9 {
+                streak.n().clamp(0, 2) + 1
+            } else {
+                0
+            }
+            .into();
+        }
+        v["timed"] = r.times.len().into();
+        v["metric"] = "reaction".into();
         v["score"] = r.points.into();
         v["total"] = r.count.into();
         v["ms"] = (median(&r.times) as usize).into();
@@ -931,6 +1052,34 @@ impl App {
         let h = self.p["sessions"].list();
         h.insert(0, v);
         h.truncate(500);
+        let (kind, points, count) = (r.kind, r.points, r.count);
+        if kind == 1 && points == 2 {
+            self.quiz_credit();
+            if self.p["done"].count() == 24 {
+                self.celebrate("¡Teoría completa!", "24 de 24 quizzes superados");
+            } else {
+                self.celebrate(
+                    "¡Lo lograste!",
+                    format!("Quiz {} superado  ·  2 de 2", self.idx[1] + 1),
+                );
+            }
+        } else if kind == 1 {
+            self.p["coach"]["introduced"] = true.into();
+            self.p["coach"]["steps"][&self.idx[1].to_string()] = 1.into();
+            self.celebrate(
+                "Quiz terminado",
+                format!("{points} de 2  ·  Vuelve al ejemplo"),
+            );
+        } else {
+            self.celebrate(
+                if points == count {
+                    "¡Ronda perfecta!"
+                } else {
+                    "Ronda completada"
+                },
+                format!("{points} de {count} aciertos"),
+            );
+        }
         self.persist()
     }
 }
@@ -1102,6 +1251,21 @@ impl App {
             self.say("Detén la captura antes de cambiar el modelo o el tempo.");
             return;
         }
+        if self.study_action(a) {
+            return;
+        }
+        if self.coach_action(k) {
+            return;
+        }
+        if matches!(
+            k,
+            "line" | "g_hub" | "back" | "metro" | "monitor" | "updates" | "stop"
+        ) {
+            self.end_follow();
+        }
+        if self.game_action(a) {
+            return;
+        }
         let z = d.max(0) as usize;
         let idx = match k {
             "lesson" => 1,
@@ -1154,10 +1318,16 @@ impl App {
             self.stop();
             self.halt_mic();
             self.idx[idx] = wrap(self.idx[idx], d, n);
+            if idx == 11 {
+                self.device_settings()
+            }
             if idx == 5 {
                 self.idx[6] = 0
             }
             if idx == 1 {
+                self.study.reset();
+                self.idx[6] = 0;
+                self.hidden = false;
                 self.p["current"] = self.idx[1].into();
                 self.persist()
             }
@@ -1168,6 +1338,9 @@ impl App {
             }
             self.entry = Instant::now();
             self.refresh_line();
+            if idx == 1 {
+                self.remember_position();
+            }
             return;
         }
         match k {
@@ -1175,6 +1348,23 @@ impl App {
                 self.stop();
                 self.halt_mic()
             }
+            "monitor" => {
+                if self.monitor.active() {
+                    self.monitor.stop();
+                    if self.audio_notice {
+                        self.msg.clear();
+                    }
+                } else {
+                    match self.monitor.start() {
+                        Ok(()) => self.say(
+                            "HX → Razer   ·   Usa + para añadir ganancia de 3 en 3 dB. Esc apaga la escucha.",
+                        ),
+                        Err(e) => self.say(e),
+                    }
+                    self.audio_notice = true;
+                }
+            }
+            "monitor_level" => self.monitor.adjust(d),
             "go" => self.go(z),
             "guide" => self.guide_tab = z.min(1),
             "columns" => {
@@ -1204,6 +1394,7 @@ impl App {
             "update" => self.request_update(),
             "release" => self.open_link(RELEASE),
             "continue" => {
+                self.study.reset();
                 self.idx[1] = self.p["current"].n() as usize;
                 self.go(1)
             }
@@ -1238,6 +1429,10 @@ impl App {
                 self.stop();
                 self.parallel = !self.parallel;
                 self.refresh_line()
+            }
+            "mask" if self.page == 1 => {
+                self.study.reveal = false;
+                self.study.help = (self.study.help + 1) % 3
             }
             "mask" => {
                 self.hidden = !self.hidden;
@@ -1293,6 +1488,12 @@ impl App {
                 if z == 3 {
                     mark["first"] = date().into()
                 }
+                if mark[SKILLS[z]].yes() {
+                    self.celebrate(
+                        "¡Buen trabajo!",
+                        format!("Academia   ·   Paso {} completado", z + 1),
+                    );
+                }
                 self.persist()
             }
             "begin" => self.begin(d),
@@ -1329,6 +1530,9 @@ impl App {
                     self.entry = Instant::now();
                     self.msg.clear();
                     self.reported.clear();
+                    if self.page == 11 {
+                        self.switch_bank();
+                    }
                 }
             }
             "new" => {
@@ -1366,7 +1570,10 @@ impl App {
                         self.drill =
                             (i + 1..self.line.notes.len()).find(|&x| self.line.notes[x] != 0);
                         if self.drill.is_none() {
-                            self.say(format!("Lectura completada con {} errores.", self.misses))
+                            self.celebrate(
+                                "¡Lectura completada!",
+                                format!("{} errores", self.misses),
+                            )
                         }
                     }
                 }
@@ -1374,7 +1581,7 @@ impl App {
             "seek" => {
                 self.stop();
                 self.drill = None;
-                self.idx[6] = wrap(self.idx[6], d, ((self.line.notes.len() + 7) / 8).max(1))
+                self.idx[6] = wrap(self.idx[6], d, self.line.pages().len())
             }
             "fret" => self.idx[17] = wrap(self.idx[17], d, 13),
             "mix" | "fx" => {
@@ -1423,7 +1630,7 @@ impl App {
                 self.reported = self.results[z].clone()
             }
             "clearcal" => {
-                self.p["lab"]["cal"] = 0.into();
+                self.save_cal(0, 0);
                 self.persist();
                 self.reported = "Compensación restablecida.".into()
             }
@@ -1560,6 +1767,10 @@ impl App {
                 let mut fresh = App::new(p);
                 fresh.window = self.window;
                 fresh.takes = std::mem::take(&mut self.takes);
+                fresh.results = std::mem::take(&mut self.results);
+                fresh.vault = std::mem::take(&mut self.vault);
+                fresh.idx[12] = self.idx[12];
+                fresh.load_levels();
                 *self = fresh;
                 self.go(13);
             }
@@ -1575,7 +1786,11 @@ impl App {
                 self.idx[6] = 0;
                 self.refresh_line()
             }
-            "wav" => fs::write(path, wav(&self.takes[self.idx[12]])).map_err(err)?,
+            "wav" => {
+                let i = self.idx[12];
+                crate::takes::export(&path, &self.takes[i])?;
+                self.saved_take(i);
+            }
             "gif" => crate::visual::export_gif(self, &path)?,
             _ => {}
         }

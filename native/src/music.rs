@@ -150,6 +150,7 @@ pub struct Line {
     pub dur: Vec<f32>,
     pub meter: i32,
     pub compound: bool,
+    pub plan: crate::practice::Plan,
     pub title: String,
 }
 impl Line {
@@ -166,6 +167,7 @@ impl Line {
             notes,
             meter: 4,
             compound: false,
+            plan: Default::default(),
             title: String::new(),
         }
     }
@@ -237,6 +239,7 @@ pub struct Q {
     pub opts: Vec<String>,
     pub right: usize,
     pub sig: Option<i32>,
+    pub tone: Option<i32>,
     pub audio: Vec<i32>,
     pub chord: bool,
     pub staff: Option<i32>,
@@ -308,7 +311,7 @@ impl Q {
         let names: Vec<_> = n.iter().map(|x| x.label.clone()).collect();
         let topic = format!("{} · {}", n[0].label, c.scales[mode][0]);
         let explain = format!("{}    {}", topic, names.join("  "));
-        match kind {
+        let mut result = match kind {
             0 | 1 => {
                 let j = kind * 5;
                 let mut q = Self::new(
@@ -403,7 +406,9 @@ impl Q {
                 }
                 q
             }
-        }
+        };
+        result.tone = Some(k);
+        result
     }
 }
 #[test]

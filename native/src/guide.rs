@@ -23,7 +23,7 @@ const TIPS:[(&str,&str,&str,i32);4]=[
  ("Una cosa a la vez","Escucha una frase y di las notas en voz alta. Tócala a 60 BPM con una sola cuerda sonando a la vez. Intenta completar tres vueltas sin detenerte.","Abrir mi ruta",1),
  ("Cómo leer las pistas","La/3 indica el tercer traste de La. Sol/0 es la cuerda Sol al aire. Un ♯ sube un traste, un ♭ baja uno y ♮ cancela la alteración. En C/E toca Mi sobre Do mayor.","Practicar lectura",5),
  ("Cómo volver mañana","Después de acertar, repasa al cabo de 1, 3, 7, 14 y 30 días. Revisa antes las preguntas falladas. Elige Exportar progreso para llevarte tus avances a otro equipo.","Ver mi progreso",13),
- ("Sonido, micrófono y teclas","Usa auriculares y una entrada limpia. Guarda las tomas en WAV antes de cerrar. Esc detiene la práctica. En los quizzes responde con 1 a 4 y en Ritmo usa Espacio.","Probar el afinador",11),
+ ("Sonido, micrófono y teclas","Oír bajo conecta la HX a los Razer. Esc apaga la escucha. F6 abre las acciones. Guarda WAV o activa la recuperación en Ajustes. Usa 1 a 4 en los quizzes.","Probar el afinador",11),
 ];
 type Stroke = &'static [(i32, i32)];
 const PATHS: [&[Stroke]; 17] = [
