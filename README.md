@@ -9,7 +9,7 @@
 </blockquote>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.1.0"><img alt="Versión 4.1.0" src="https://img.shields.io/badge/versi%C3%B3n-v4.1.0-c4fa68?style=flat-square"></a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.1.1"><img alt="Versión 4.1.1" src="https://img.shields.io/badge/versi%C3%B3n-v4.1.1-c4fa68?style=flat-square"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml"><img alt="Compilación y pruebas de Windows" src="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/blob/main/LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-7eddbc?style=flat-square"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-6cbaef?style=flat-square">
@@ -26,8 +26,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.0/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
-  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.0/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.0/SHA256SUMS.txt">Verificar archivos</a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.1/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
+  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.1/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.1/SHA256SUMS.txt">Verificar archivos</a>
 </p>
 
 <p align="center">
@@ -35,11 +35,17 @@
   <br><sub>Panel diario generado por <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/panel.yml">GitHub Actions</a> con datos del repositorio.</sub>
 </p>
 
-## Novedades de 4.1.0
+## Novedades de 4.1.1
+
+Busca la onda de cinco barras marfil con un punto dorado. Es el nuevo icono de Pulso en Codex, Windows y la web. El instalador y la aplicación portátil incluyen 16 tamaños para que se vea nítido desde la barra de tareas hasta el escritorio.
+
+[Notas de la versión](native/RELEASE.md) · [Icono para Windows](native/assets/pulso.ico) · [Icono vectorial](docs/pulso.svg)
+
+## Practica a tu ritmo
 
 **Mi ruta** reúne cinco juegos, un taller por lección y una guía para tocar con tu bajo. Puedes empezar sin conectar nada. Las tomas A y B permanecen en su lección y una interpretación completa puede ganar una estrella. Para conservar el audio al cerrar, activa **Ajustes → Recuperación de tomas** o guárdalo en WAV.
 
-[Conoce los cambios de esta versión](native/RELEASE.md) · [Revisa las 50 mejoras](native/MEJORAS.md)
+[Revisa las 50 mejoras de la 4.1.0](native/MEJORAS.md)
 
 ## Actualizar desde Windows
 
@@ -134,4 +140,4 @@ Se genera `build/Pulso.html` y su verificación `build/SHA256SUMS.txt`. También
 
 </details>
 
-<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.1.0">Pulso · v4.1.0</a></p>
+<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.1.1">Pulso · v4.1.1</a></p>

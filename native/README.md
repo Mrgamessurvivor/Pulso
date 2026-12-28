@@ -1,6 +1,6 @@
 # Pulso 4 · Windows x64
 
-[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.0/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.0/Pulso.exe) · [Primera práctica](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
+[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.1/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.1/Pulso.exe) · [Novedades](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
 
 Elige **Pulso-Setup.exe** para instalar en tu cuenta de Windows. La carpeta de instalación es `%LOCALAPPDATA%\Programs\Pulso`. Puedes desinstalar desde Aplicaciones instaladas. La aplicación, el instalador y el desinstalador son nativos. Están destinados a Windows 10 y 11 de 64 bits en procesadores x64. El instalador permite añadir un acceso directo al escritorio.
 
@@ -37,7 +37,7 @@ Hay una ilustración distinta en cada una de las 13 referencias y en los cuatro 
 
 ## Actualizaciones
 
-En la versión 4.1.0 el icono amarillo solo aparece si GitHub confirma una versión estable posterior con el instalador de Windows disponible y su huella SHA-256. Para buscarla a mano, usa **Ajustes → Buscar actualizaciones**.
+El botón amarillo solo aparece si GitHub confirma una versión estable posterior con el instalador de Windows disponible y su huella SHA-256. Para buscarla a mano, usa **Ajustes → Buscar actualizaciones**.
 
 El aviso muestra el número de la versión nueva y espera a que termines la ronda o la grabación. **Más tarde** o **Esc** cierran el aviso y conservan el icono. La pregunta automática aparece una sola vez por versión durante la sesión. Vuelve a pulsar la flecha si decides instalarla. Con el aviso abierto, Tab permite seleccionar una acción y Enter la confirma.
 

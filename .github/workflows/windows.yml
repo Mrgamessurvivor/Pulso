@@ -1,6 +1,6 @@
 name: Pulso Windows
 env:
-  PULSO_TAG: v4.1.0
+  PULSO_TAG: v4.1.1
 on:
   push:
     branches: [main]
@@ -28,14 +28,14 @@ jobs:
           if ($probe.ExitCode -ne 0) { throw 'No se pudo verificar la descarga del release estable desde Windows' }
           Write-Host 'Pulso verificó el instalador del release estable en GitHub.'
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.event.head_commit.message == 'Publicar Pulso v4.1.0'
+        if: github.event_name == 'push' && github.event.head_commit.message == 'Publicar Pulso v4.1.1'
         with:
           name: Pulso-Windows
           path: native/target/entrega/*
           if-no-files-found: error
           retention-days: 2
   publicar:
-    if: github.repository == 'Mrgamessurvivor/Pulso' && github.event_name == 'push' && github.event.head_commit.message == 'Publicar Pulso v4.1.0'
+    if: github.repository == 'Mrgamessurvivor/Pulso' && github.event_name == 'push' && github.event.head_commit.message == 'Publicar Pulso v4.1.1'
     needs: compilar
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -55,10 +55,23 @@ jobs:
         run: |
           set -euo pipefail
           (cd entrega && sha256sum --check SHA256SUMS.txt)
-          gh release create "$PULSO_TAG" LICENSE entrega/Pulso-Setup.exe entrega/Pulso.exe entrega/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Pulso 4.1.0 · Mi ruta, juegos y tomas por lección" --notes-file native/RELEASE.md --latest
+          gh release create "$PULSO_TAG" LICENSE entrega/Pulso-Setup.exe entrega/Pulso.exe entrega/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Pulso 4.1.1 · Nuevo icono para Codex y Windows" --notes-file native/RELEASE.md --latest
           gh release download "$PULSO_TAG" --dir "$RUNNER_TEMP/validar"
           cmp LICENSE "$RUNNER_TEMP/validar/LICENSE"
           for f in Pulso-Setup.exe Pulso.exe SHA256SUMS.txt; do cmp "entrega/$f" "$RUNNER_TEMP/validar/$f"; done
           (cd "$RUNNER_TEMP/validar" && sha256sum --check SHA256SUMS.txt)
           gh release view "$PULSO_TAG" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,assets:[.assets[]|{name,size,url,digest}]}'
-
+          # Comprobar la misma versión y huella que consulta el actualizador.
+          expected="sha256:$(sha256sum entrega/Pulso-Setup.exe | cut -d' ' -f1)"
+          for attempt in {1..12}; do
+            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg tag "$PULSO_TAG" --arg digest "$expected" '
+              .tag_name == $tag and .draft == false and .prerelease == false and
+              any(.assets[]; .name == "Pulso-Setup.exe" and .state == "uploaded" and .digest == $digest)
+            ' >/dev/null; then
+              echo "$PULSO_TAG disponible para el actualizador de Pulso."
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::GitHub aún no devuelve el instalador esperado como última versión estable."
+          exit 1
