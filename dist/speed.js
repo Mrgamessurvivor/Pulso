@@ -51,6 +51,10 @@ function nextFast(){
  }
  z.q=q;z.serial=++flashToken;render();window.scrollTo(0,0)
 }
+function practiceMisses(){
+ let tuples=flash.items.filter(x=>!x.ok||!x.valid||x.goal&&x.ms>x.goal).map(x=>[x.f,x.t,x.kind,x.d]);
+ if(!tuples.length)return;silence();stopFlash();flash={i:0,items:[],redo:shuffle(tuples).map(tuple=>({after:0,tuple})),count:tuples.length,goal:0};nextFast()
+}
 function startFast(){silence();stopFlash();flash={i:0,items:[],redo:[],count:fastCount,goal:speeds[fastGoal]};nextFast()}
 function armFast(z){
  if(z!==flash||z.result||z.invalid||z.start!==null)return;
@@ -104,7 +108,7 @@ function flashView(){
  let hits=z.items.filter(x=>x.ok&&x.valid&&(!x.goal||x.ms<=x.goal)).length;
  return `<section class="panel stack"><span class="tiny">Serie completa</span><h2>${hits>=.9*z.count?'Listo para un reto más rápido':'Vuelve a las que te costaron'}</h2>${statsFast(z.items)}
  <p>${z.items.filter(x=>x.ok).length} de ${z.count} correctas. ${hits>=.9*z.count?'Prueba un objetivo más corto o incluye más armaduras.':'Revisa la regla y conserva el mismo tiempo hasta ganar precisión.'}</p>
- <div class="actions">${btn('Otra serie','startFast()','primary','repeat')}${btn('Ajustar','signTab(1)','light')}${btn('Ver mapa','signTab(4)','light')}</div></section>`
+ <div class="actions">${hits<z.count?btn('Repetir pendientes','practiceMisses()','light','repeat'):''}${btn('Otra serie','startFast()','primary','repeat')}${btn('Ajustar','signTab(1)','light')}${btn('Ver mapa','signTab(4)','light')}</div></section>`
  }
  if(z.invalid)return `<section class="panel stack"><h2>Serie en pausa</h2><p>No se midió esta pregunta.</p>${btn('Reanudar','nextFast()','primary')}</section>`;
  return `<section class="panel stack flashCard"><div class="spread"><span class="tiny">${games[q.t]} · ${z.i+1} / ${z.count}</span>${link('Salir','signTab(1)')}</div>
@@ -123,6 +127,7 @@ function flashStats(){
  let rows=P.lab.runs;
  return `<section class="panel stack"><div class="spread"><h2>Tu mapa de velocidad</h2><small>${rows.length} respuestas recientes</small></div>${statsFast(rows)}
  <p>Por armadura, se muestran los últimos 20 intentos y la mediana de los aciertos medidos. El tono verde requiere al menos diez intentos y un 90 % de aciertos. Pulsa una casilla para practicar solo esa armadura.</p>
+ ${speedLadder(rows)}
  <div class="speedMap">${fifthRange.map(f=>{let r=rows.filter(x=>x.f===f).slice(-20),a=keyInfo(f),m=med(r.filter(x=>x.ok&&x.valid).map(x=>x.ms));return `<button class="${r.length>=10&&rate(r)>=90?'ready':''}" onclick="sigF=${f};fastLevel=5;signTab(1)"><small>${a.tag} · ${a.min} m</small><b>${a.maj}</b><span>${r.length?rate(r)+'%':'—'} · ${m?m+' ms':'—'}</span></button>`}).join('')}</div>
  ${games.slice(0,-1).map((n,t)=>{let r=rows.filter(x=>x.t===t).slice(-30);return r.length?`<div class="spread"><b>${n}</b><small>${rate(r)}% · ${r.length} intentos</small></div>`:''}).join('')}</section>`
 }
@@ -151,4 +156,11 @@ function buildView(){
  <div id="buildMsg" aria-live="polite">${makeDone?'Completado · Fallos '+makeErrors:!seq.length?'Do mayor no lleva signos. Prueba Sol o Fa.':''}</div>
  <div class="buildKeys">${buildChoices().map((n,i)=>btn(n,'chooseBuild('+i+')','light')).join('')}</div>
  <div class="actions">${btn('Reiniciar','resetBuild()','light','repeat')}${btn('Siguiente tono','sigF=sigF===7?-7:sigF+1;resetBuild()','primary')}${btn('Ver explicación','signTab(0)','light')}</div></section>`
+}
+
+function speedLadder(rows){
+ let r=rows.filter(x=>x.t===0&&x.valid).slice(-20);
+ if(!r.length)return '<small>Completa una serie de Armadura → mayor para ver tu avance hacia medio segundo.</small>';
+ return `<div class="stack"><h3>De la lectura al reflejo</h3><small>Armadura → mayor · ${r.length} intentos medidos. Solo cuentan respuestas correctas dentro de cada tiempo.</small>
+ <div class="speedMap">${[3000,2000,1000,750,500].map(ms=>{let ok=r.filter(x=>x.ok&&x.ms<=ms).length;return `<button class="${ok>=r.length*.9&&r.length>=10?'ready':''}" onclick="fastKind=0;fastGoal=${speeds.indexOf(ms)};fastLevel=2;fastCount=10;exposure=0;signTab(1)"><small>${ms} ms</small><b>${ok}/${r.length}</b></button>`}).join('')}</div></div>`
 }

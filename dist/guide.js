@@ -86,6 +86,7 @@ function helpView(){
  ['StudyBass','Contar la entrada y retirar clics','https://www.studybass.com/lessons/meter/counting-off-songs/exercises/'],
  ['Aural Skills Exercises','Lectura rítmica y subdivisión','https://mlpp.pressbooks.pub/auralskills/chapter/rhythm-practice/'],
  ['musictheory.net','Armaduras en clave de Fa','https://www.musictheory.net/lessons/24'],
+ ['Open Music Theory','Escalas mayores, grados y armaduras','https://viva.pressbooks.pub/openmusictheory/chapter/major-scales/'],
  ['Open Music Theory','Figuras, claves y líneas adicionales','https://viva.pressbooks.pub/openmusictheory/chapter/notation-of-notes-clefs-and-ledger-lines/'],
  ...[['diatonic-modes','Modos diatónicos'],['ii-v-i','ii–V–I mayor y menor'],['jazz-voicings','Disposición de voces'],['swing-rhythms','Ritmo de swing'],['blues-harmony','Blues de doce compases']].map(([slug,title])=>['Open Music Theory',title,'https://viva.pressbooks.pub/openmusictheory/chapter/'+slug+'/']),
  ['Institute of Education Sciences','Recuperación activa y repaso espaciado · PDF','https://ies.ed.gov/ncee/wwc/Docs/PracticeGuide/20072004.pdf']

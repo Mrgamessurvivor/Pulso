@@ -45,10 +45,13 @@ module.exports=function academy(){
   assert(flash.finished);stopFlash()
  }
  assert.equal(P.lab.runs.length,60);assert.equal(med([215,505,300,700]),403);assert(validLab(P.lab));signTab(4);
+ fastKind=0;fastCount=5;signTab(1);startFast();
+ for(let i=0;i<5;i++){flash.start=11900;let r=flash.q.options.indexOf(flash.q.answer);fastAnswer(i===3?(r+1)%4:r);advanceFast()}
+ assert(flash.finished);practiceMisses();assert.equal(flash.count,1);assert.equal(flash.goal,0);stopFlash();
  for(let s of [4,5,6]){
   P.strings=s;go('school');
   for(let [i,l] of schoolList.entries()){
-   assert(l.line.length>0);assert(l.line.every(m=>m==null||positions(m)),l.title+' '+s+' '+l.line);
+   let quiz=schoolQuiz(i);assert.equal(new Set(quiz.options).size,4);assert(quiz.options[quiz.answer]);assert(l.line.length>0);assert(l.line.every(m=>m==null||positions(m)),l.title+' '+s+' '+l.line);
    let beats=l.dur.length?l.dur.reduce((u,v)=>u+v,0):l.line.length;
    assert.equal(beats%4,0);schoolChoose(i);schoolMask=false;refresh();
    if(s===4){checkSchool(schoolQuiz(i).answer);assert(studyStatus(i)[0]);schoolStage();go('school')}

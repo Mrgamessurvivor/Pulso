@@ -52,7 +52,7 @@ let lastCheck=Date.now();function timer(){
 setInterval(timer,5000);window.addEventListener('pagehide',()=>{timer();silence()});
 document.addEventListener('pointerdown',()=>sessionMark=Date.now());
 document.addEventListener('keydown',e=>{sessionMark=Date.now();if(e.key==='Escape'){abortLab();silence();menu(false);syncPedal()}if(!box.open&&!document.body.classList.contains("menu")&&nowQuiz&&/^[1-4]$/.test(e.key)&&!e.repeat)$('#opt'+(Number(e.key)-1))?.click()});
-function menu(show){if(show)stopMic();document.body.classList.toggle('menu',show)}
+function menu(show){if(show){stopMic();if(flash&&!flash.result){flash.invalid=true;endLine();render()}}document.body.classList.toggle('menu',show)}
 function drawHeader(){
  const nav=l=>`<nav>${l.map(k=>`<button class="navbtn ${(page==='lesson'?'route':page)===k?'active':''}" onclick="go('${k}')">${ico(k,21)}${labels[k]}</button>`).join('')}</nav>`;
  $('#rail').innerHTML=`<div class="rail-logo spread"><button class="brand" onclick="go('home')"><svg viewBox="0 0 42 42" aria-hidden="true"><path stroke="currentColor" stroke-width="4.6" stroke-linecap="round" d="M4 19v6m8-13v18m8-25v32m8-24v17m8-12v6"/></svg>Pulso</button>${iconBtn('close','Cerrar menú','menu(false)','mobile')}</div>

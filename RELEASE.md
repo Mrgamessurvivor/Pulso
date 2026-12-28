@@ -1,23 +1,35 @@
-# Pulso 2.0.0 · Práctica guiada y banda de jazz
+# Pulso 3.0.0 · Armaduras a primera vista
 
-**Descarga Pulso.html** en los archivos adjuntos de esta publicación y ábrelo en Chrome o Edge. Todo el estudio cabe en ese archivo. Si ya usas Pulso 1, exporta tu progreso desde tu copia anterior antes de cambiar de archivo.
+**[Descarga Pulso.html](https://github.com/Mrgamessurvivor/Pulso/releases/download/v3.0.0/Pulso.html)** · [Guía de armaduras y escalas](https://github.com/Mrgamessurvivor/Pulso/blob/v3.0.0/ARMADURAS.md) · [Manual de uso](https://github.com/Mrgamessurvivor/Pulso/tree/v3.0.0#readme)
 
-## Qué trae esta versión
+Abre el archivo en tu navegador. Puedes estudiar sin internet. Si vienes de Pulso 1 o 2, exporta el progreso desde tu copia anterior antes de abrir la nueva.
 
-- **Una sesión para hoy.** Elige entre 10 y 60 minutos. Inicio reparte tu tiempo entre ritmo, la lección que te toca y el repaso. Cada una de las 24 lecciones tiene una pista práctica y un contador manual de vueltas limpias.
-- **Una banda para acompañarte.** Practica ii–V–I mayor, ii–V–i menor, I–vi–ii–V y blues de 12 compases. Elige fundamentales, raíz y quinta, notas guía o walking. Mezcla batería, teclas y bajo en directo. Quita el bajo guía y ocupa tú su lugar.
-- **Ritmo con resultados.** Seis patrones, desde negras hasta swing y compases sin clic. Toca la pantalla o pulsa Espacio. Al terminar, revisa cuántos milisegundos te adelantaste o atrasaste en cada toque.
-- **Lectura en clave de Fa.** Genera partituras en 12 tonos, tres dificultades y tres longitudes. Pulsa las notas para escucharlas. Nómbralas compás por compás o practica la secuencia con tu bajo.
-- **Armonía de oído.** Compara dos modos sobre la misma nota pedal. Prueba Re dórico y Re frigio y fíjate en qué cambia en el segundo y sexto grado.
-- **Quizzes y memoria.** El quiz rápido parte de lo que ya estudiaste. Hay nuevas preguntas sobre séptimas y grados, repaso de errores y recordatorios dentro de la app al cabo de 1, 3, 7, 14 y 30 días.
-- **Lectura y afinación coherentes.** Se ajustaron los nombres de las notas alteradas, las posiciones propuestas y el seguimiento del compás. La guía incluye 12 referencias para profundizar.
+## De contar signos a reconocerlos
 
-## Actualizar desde 1.0.0
+- **15 armaduras en clave de Fa.** Recorre el círculo de quintas, alterna las escrituras equivalentes y encuentra la mayor y su relativa menor.
+- **18 escalas y modos.** Construye las notas, compara sus grados, escucha la tónica sostenida y pasa la escala al atril o al diapasón.
+- **12 tipos de serie.** Entrena en ambas direcciones, identifica la nota ausente, relaciona notas con grados y reconoce escalas de oído.
+- **Dos relojes distintos.** Baja el tiempo de respuesta hasta 500 ms o prueba destellos desde 1,5 segundos hasta 200 ms. Puedes responder aunque termine el tiempo.
+- **Mapa de resultados.** Separa la precisión de la mediana de reacción, mide cuántas respuestas correctas llegan a tiempo y permite repetir las pendientes.
 
-En tu archivo anterior, abre **Progreso → Exportar progreso**. En la nueva copia, si tus datos no aparecen, entra en **Progreso → Importar copia** y selecciona el JSON. Revisa el resumen antes de restaurar. La restauración reemplaza los datos de esa copia.
+**Primera ronda recomendada** · Abre Armaduras y escalas → Entrenar → Armadura a mayor. Elige Inicio, 10 preguntas, sin límite y visibilidad permanente. Antes de bajar el tiempo, busca dos series con 9 de 10. El tiempo incluye el movimiento del dedo.
 
-## Validación
+## Llévalo al instrumento
 
-Se comprobaron las 24 lecciones, 48 preguntas de la ruta, 192 combinaciones de banda, 108 configuraciones de lectura, seis ejercicios de ritmo y la restauración de copias 1 y 2. El afinador se probó con 333 señales sintéticas. Las pruebas automáticas simulan el sonido, el tiempo y la interfaz. El rendimiento del micrófono y la latencia dependen del equipo.
+- **Academia.** 240 prácticas guiadas organizadas en 12 módulos. Las 24 lecciones originales se conservan. El avance teórico se distingue de tocar, leer, reconocer y recordar al volver otro día.
+- **Atril.** Partitura y tablatura, selección de compases, zonas del mástil y práctica sin pistas. Incluye 3/4, 4/4, 6/8, ligaduras, puntillos, casillas e importación de líneas monofónicas sencillas en MIDI y MusicXML.
+- **Toca y escucha.** Calibración, grabación local, análisis aproximado de ataques y afinación, repetición de cambios difíciles y comparación de las dos últimas tomas. La grabación libre dura hasta 30 s. Descarga las tomas antes de cerrar.
+- **Armonía y oído.** Inversiones, extensiones, conducción de voces, dominantes secundarios, intercambio modal, sustitución tritonal, dictados y 12 intervalos.
+- **Banda.** Nueve estilos de acompañamiento sintetizado y editor por grados de hasta 24 compases. Mezcla las pistas a tu gusto y practica sin el bajo guía.
+- **Pedalera.** Ecualizador de cinco bandas, saturación, suboctava, reverb, filtro de amplificador, delay sincronizado, timbres de pedal y tres controles opcionales de entrada MIDI CC.
+- **Uso diario.** Sesiones de 5 a 90 minutos, sugerencias de repaso y protección contra la selección azul y la copia accidental en la partitura y los controles. La bitácora conserva la edición normal.
 
-El archivo SHA256SUMS.txt permite verificar la descarga. [Guía de uso y código fuente](https://github.com/Mrgamessurvivor/Pulso/tree/v2.0.0).
+## Actualización y comprobaciones
+
+1. En la versión anterior entra en **Progreso → Exportar progreso**.
+2. En la nueva, si falta tu avance, usa **Progreso → Importar copia**. Comprueba el resumen antes de restaurar.
+3. Conserva el JSON por separado. El audio y los archivos importados no forman parte de la copia.
+
+Se prueban automáticamente los cálculos, la ejecución del HTML integrado, las 17 secciones de la interfaz en un documento simulado, los eventos de selección y copia, los importadores, las posiciones para 4, 5 y 6 cuerdas, la compatibilidad de datos y el análisis de señales sintéticas. La respuesta del micrófono, la latencia y el control MIDI dependen de cada dispositivo. El análisis necesita una sola nota a la vez y no identifica la digitación. Consulta el manual para ver los límites de los archivos compatibles.
+
+**Archivos incluidos** · Pulso.html para estudiar, ARMADURAS.md como referencia y SHA256SUMS.txt para comprobar el HTML.

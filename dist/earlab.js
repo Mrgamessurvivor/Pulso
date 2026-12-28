@@ -12,7 +12,7 @@ function jazzData(){
  let s=keyInfo(sigF).pitches,notes=range(4+stretch).map(i=>s[(chordFocus+2*i)%7]);
  let r=48+notes[0].p,line=notes.map((t,i)=>r+[0,4,7,10,14,17,21][i]+pc(t.p-r-[0,4,7,10,14,17,21][i]+6)-6);
  let bass=nearPitch(notes[flip].p,36),progression=casesJazz[jazzCase][1].map(([u,h,g,b])=>{
- let m=pc(s[0].p+u),name=letters[m]+(h===3?'m7':b===11?'maj7':'7');
+ let m=pc(s[0].p+u),slot=({0:0,1:1,2:1,5:3,7:4,9:5})[u],letter=mod7(s[0].j+slot),name=pitchName(letter,pc(m-base[letter]+6)-6,true)+(h===3?'m7':b===11?'maj7':'7');
  return {name,line:[nearPitch(m,36),...([h,g,b].map(x=>nearPitch(m+x,60,52,69)))],guide:[h,b].map(x=>nearPitch(m+x,55,48,63))}
  });
  let prev=progression[0].guide[0];for(let p of progression){prev=p.lead=p.guide.sort((a,b)=>Math.abs(a-prev)-Math.abs(b-prev))[0]}
