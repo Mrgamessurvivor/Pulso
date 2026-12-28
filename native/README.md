@@ -1,6 +1,6 @@
 # Pulso 4 · Windows x64
 
-[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.0/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.0/Pulso.exe) · [Primera práctica](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
+[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.1/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.1/Pulso.exe) · [Primera práctica](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
 
 Elige **Pulso-Setup.exe** para instalar en tu cuenta de Windows. La carpeta de instalación es `%LOCALAPPDATA%\Programs\Pulso`. Puedes desinstalar desde Aplicaciones instaladas. La aplicación, el instalador y el desinstalador son nativos. Están destinados a Windows 10 y 11 de 64 bits en procesadores x64. El instalador permite añadir un acceso directo al escritorio.
 
@@ -16,6 +16,12 @@ Elige **Pulso-Setup.exe** para instalar en tu cuenta de Windows. La carpeta de i
 - **Ritmo** mide los toques con Espacio. **Oído musical** proporciona siete familias de preguntas. En las rondas, 1 a 4 responde, Enter avanza y Espacio repite el audio disponible.
 - **Toca y escucha** usa el dispositivo elegido solo tras activar el afinador, grabar o confirmar la calibración. Pulsa La al aire ocho veces después de los cuatro clics de calibración. Graba una frase por toma, con auriculares, y pulsa Detener. Guarda en WAV antes de salir. El límite de grabación es de unos 95 segundos.
 - **Pedalera** procesa la síntesis de Pulso con compresión, chorus y eco. Conecta un controlador MIDI que envíe CC y asigna reproducir, metrónomo y detener. La entrada del instrumento sirve para afinación, captura y análisis de una voz.
+
+## Guía y fuentes
+
+Hay una ilustración distinta en cada una de las 13 referencias y en los cuatro apartados de ayuda. En la lista puedes usar la rueda del ratón, arrastrar el indicador, pulsar ↑, ↓, Inicio, Fin, Re Pág o Av Pág. **Dos columnas** muestra todos los enlaces a la vez. El pie indica la versión del programa instalado y permite abrir su publicación en GitHub. Solo la consulta de enlaces externos necesita internet.
+
+![Fuentes en formato de lista](docs/lista.png)
 
 ## Progreso y formatos
 

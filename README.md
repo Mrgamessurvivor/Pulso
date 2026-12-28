@@ -1,29 +1,64 @@
-# Pulso 4 · Bajo y armonía jazz
+<p align="center">
+  <img src="./docs/pulso.svg" width="94" height="94" alt="Logo de Pulso">
+</p>
 
-**[Instalar Pulso en Windows x64](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.0/Pulso-Setup.exe)** · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.0/Pulso.exe) · [Releases](https://github.com/Mrgamessurvivor/Pulso/releases) · [Guía y código Rust](native/README.md)
+<h1 align="center">Pulso</h1>
 
-Aprende a leer en clave de Fa, reconoce armaduras y practica armonía jazz con el bajo. La edición nativa incluye 24 lecciones, 240 prácticas, un diapasón interactivo, entrenamiento de oído, metrónomo y acompañamiento. Funciona sin conexión.
+<blockquote>
+  <p align="center">Estudio de bajo eléctrico y armonía jazz en español. Aprende a leer en clave de Fa,<br>reconoce armaduras y toca tus primeras líneas con una banda de práctica.</p>
+</blockquote>
 
-Empieza en **Partituras → Cambiar ejercicio → La y Re · Primer cambio**. Si ya usas la edición web, exporta tu progreso JSON e impórtalo desde **Ajustes** en Windows.
+<p align="center">
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.1"><img alt="Versión 4.0.1" src="https://img.shields.io/badge/versi%C3%B3n-v4.0.1-c4fa68?style=flat-square"></a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml"><img alt="Compilación y pruebas de Windows" src="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml/badge.svg?branch=main"></a>
+  <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-6cbaef?style=flat-square">
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-nativo-f5ae76?style=flat-square&amp;logo=rust">
+  <img alt="Funciona sin conexión" src="https://img.shields.io/badge/pr%C3%A1ctica-sin_conexi%C3%B3n-bca4ff?style=flat-square">
+</p>
 
-![Cambiar de ejercicio en Pulso 4](native/docs/ejercicios.png)
+<p align="center">
+  <a href="https://github.com/Mrgamessurvivor/Pulso/blob/main/VERSIONES.md">Historial de versiones</a> ·
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases">Releases</a> ·
+  <a href="https://github.com/Mrgamessurvivor/Pulso/tree/main/native">Documentación</a> ·
+  <a href="https://github.com/Mrgamessurvivor/Pulso/blob/main/ARMADURAS.md">Armaduras y escalas</a>
+</p>
 
-[Qué incluye la versión 4](native/RELEASE.md) · [Diseño y movimiento](native/MOVIMIENTO.md) · [Guía de armaduras](ARMADURAS.md)
+<p align="center">
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.1/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
+  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.1/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.0.1/SHA256SUMS.txt">Verificar archivos</a>
+</p>
 
----
+<p align="center">
+  <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/panel.yml"><img src="docs/actividad.svg" alt="Actividad real de Pulso durante los últimos treinta días" width="100%"></a>
+  <br><sub>Panel diario generado por <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/panel.yml">GitHub Actions</a> con datos del repositorio.</sub>
+</p>
 
-# Pulso 3 · Edición web anterior
+## Primeros cinco minutos
+
+1. Abre **Partituras → Cambiar ejercicio → La y Re · Primer cambio**. Pulsa **Con entrada** y escucha los cuatro clics.
+2. Toca cuatro veces La al aire y cuatro veces Re. Cambia a **Alternar cuerdas** cuando te salgan tres vueltas limpias.
+3. Busca **Armaduras** y mueve el círculo de Do a Sol. Identifica el Fa sostenido y compruébalo en el diapasón.
+
+![Selección de ejercicios en Pulso](native/docs/ejercicios.png)
+
+## Aprende a tu ritmo
+
+Pulso incluye 24 lecciones, 240 prácticas, 15 armaduras y 18 escalas y modos. Puedes empezar sin límite de tiempo, ocultar las pistas y medir la mediana de tus respuestas. En **Guía y fuentes** hay 13 referencias de lectura y una guía rápida para practicar con el bajo.
+
+![Guía con ilustraciones para cada tema](native/docs/fuentes.png)
+
+**Si vienes de la edición web**, exporta tu copia JSON e impórtala en **Ajustes → Importar progreso**. Los ejecutables de Windows se distribuyen sin firma digital.
+
+[Manual de Windows](native/README.md) · [Qué incluye la versión 4](native/RELEASE.md) · [Diseño y movimiento](native/MOVIMIENTO.md)
+
+<details>
+<summary>Manual de la edición web anterior</summary>
+
+## Pulso 3 para navegador
 
 **[Descargar Pulso 3](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v3.0.0)** · [Guía de armaduras](ARMADURAS.md) · [Novedades](RELEASE.md)
 
-Pulso reúne práctica de bajo eléctrico, lectura en clave de Fa, entrenamiento auditivo y armonía jazz en español. El archivo **Pulso.html** contiene la interfaz, la ilustración y la síntesis de sonido. Funciona sin conexión. No tienes que instalar paquetes para estudiar.
-
-## Empieza hoy
-
-1. Descarga **Pulso.html** desde los archivos del release y ábrelo en Chrome o Edge. Para conservar tus datos usa la misma copia y el mismo navegador.
-2. Elige tu bajo en Ajustes. Hay opciones de 4, 5 y 6 cuerdas, nombres en español o en letras y sesiones de 5 a 90 minutos.
-3. En **Mi ruta** comienza con «Las cuerdas al aire». Las 24 lecciones explican los fundamentos. En **Academia** tienes 240 prácticas guiadas para aplicarlos.
-4. Prueba **Armaduras y escalas → Entrenar**. Empieza sin límite. En el primer nivel solo aparecen las armaduras de cero, uno o dos signos. Debes reconocerlas visualmente y explicar cómo llegaste a la respuesta.
+En esta edición, **Pulso.html** contiene la interfaz, la ilustración y la síntesis de sonido. Usa la misma copia y el mismo navegador para conservar tu progreso.
 
 ### Si vienes de Pulso 1 o 2
 
@@ -78,3 +113,7 @@ Se genera `build/Pulso.html` y su verificación `build/SHA256SUMS.txt`. También
 ## Referencias
 
 [StudyBass](https://www.studybass.com/lessons/meter/counting-off-songs/exercises/) · [Open Music Theory, escalas y armaduras](https://viva.pressbooks.pub/openmusictheory/chapter/major-scales/) · [Modos](https://viva.pressbooks.pub/openmusictheory/chapter/diatonic-modes/) · [ii–V–I](https://viva.pressbooks.pub/openmusictheory/chapter/ii-v-i/) · [Berklee Practice Method](https://online.berklee.edu/store/product?product_id=11340) · [Práctica distribuida](https://ies.ed.gov/ncee/wwc/Docs/PracticeGuide/20072004.pdf) · [MusicXML](https://www.w3.org/2021/06/musicxml40/musicxml-reference/elements/duration/) · [Line 6](https://origin2.line6.com/hx-stomp-xl/).
+
+</details>
+
+<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.1">Pulso · v4.0.1</a></p>

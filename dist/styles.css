@@ -154,3 +154,25 @@ main,.stack,.panel,.grid>*{min-width:0}.stack{grid-template-columns:minmax(0,1fr
 
 #briefCue.veiled{visibility:hidden;position:relative}
 #briefCue.veiled:after{content:'Recuerda la respuesta';visibility:visible;position:absolute;inset:0;display:grid;place-items:center;color:var(--sub);font-weight:600;border:1px dashed #43494c;border-radius:14px}
+/* Controles de la edición web conservada en el repositorio. */
+.guideSymbol{display:inline-grid;place-items:center;vertical-align:middle;flex:0 0 46px;width:46px;height:46px;border-radius:13px;background:var(--mid);background:color-mix(in srgb,var(--guideTone) 9%,var(--panel));color:var(--guideTone)}
+.guideSymbol svg{display:block;width:28px;height:28px;stroke-width:2.25}
+summary .guideSymbol,h2 .guideSymbol{width:35px;height:35px;margin-right:6px}
+summary .guideSymbol svg,h2 .guideSymbol svg{width:23px;height:23px}
+.ref:hover .guideSymbol,.ref:focus-visible .guideSymbol{background:color-mix(in srgb,var(--guideTone) 19%,var(--panel))}
+@media screen and (forced-colors:none){
+ html,html *,html .fretwrap,html .notes.targetList{scrollbar-color:#565960 transparent;scrollbar-width:thin}
+ @supports selector(::-webkit-scrollbar){
+  html,html *,html .fretwrap,html .notes.targetList{scrollbar-color:auto;scrollbar-width:auto}
+  ::-webkit-scrollbar{width:9px;height:9px;background:transparent;border:0}
+  ::-webkit-scrollbar-track,::-webkit-scrollbar-track-piece,::-webkit-scrollbar-corner{background:transparent;border:0;box-shadow:none}
+  ::-webkit-scrollbar-button,::-webkit-scrollbar-button:single-button{display:none;width:0;height:0;background:none}
+  ::-webkit-scrollbar-thumb{border:0;border-radius:12px;background-color:#50545a;box-shadow:none}
+  ::-webkit-scrollbar-thumb:hover{background-color:#72777d}
+  ::-webkit-scrollbar-thumb:active{background-color:#91979f}
+ }
+}
+.projectVersion{margin:30px auto 0;text-align:center;font-size:14px;line-height:24px}
+.projectVersion a{color:var(--sub);text-decoration:none}
+.projectVersion a:hover,.projectVersion a:focus-visible{color:var(--hi)}
+@media print{.projectVersion{display:none}}

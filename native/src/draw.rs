@@ -87,7 +87,14 @@ impl Hit {
         p.0 >= self.x && p.0 < self.x + self.w && p.1 >= self.y && p.1 < self.y + self.h
     }
 }
+pub const SCREEN_H: i32 = 840;
+pub const VERSION: &str = concat!("Pulso · v", env!("CARGO_PKG_VERSION"));
+pub const RELEASE: &str = concat!(
+    "https://github.com/Mrgamessurvivor/Pulso/releases/tag/v",
+    env!("CARGO_PKG_VERSION")
+);
 pub struct Canvas {
+    units: i32,
     pub dc: HDC,
     g: *mut GpGraphics,
     bmp: HBITMAP,
@@ -105,6 +112,12 @@ pub struct Canvas {
 }
 impl Canvas {
     pub fn new(w: i32, h: i32) -> Self {
+        Self::surface(w, h, 800)
+    }
+    pub fn screen(w: i32, h: i32) -> Self {
+        Self::surface(w, h, SCREEN_H)
+    }
+    fn surface(w: i32, h: i32, units: i32) -> Self {
         unsafe {
             let dc = CreateCompatibleDC(null_mut());
             let mut info = BITMAPINFO::default();
@@ -123,12 +136,13 @@ impl Canvas {
             GdipCreateFromHDC(dc, &mut g);
             GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
             let s = w as f32 / 1280.;
-            GdipScaleWorldTransform(g, s, h as f32 / 800., MatrixOrderPrepend);
+            GdipScaleWorldTransform(g, s, h as f32 / units as f32, MatrixOrderPrepend);
             Self {
                 dc,
                 g,
                 bmp,
                 old,
+                units,
                 bits: bits.cast(),
                 w,
                 h,
@@ -257,7 +271,7 @@ impl Canvas {
     ) -> i32 {
         let mut v = wide(txt);
         let s = self.s;
-        let sy = self.h as f32 / 800.;
+        let sy = self.h as f32 / self.units as f32;
         let mut rc = RECT {
             left: (x as f32 * s).round() as i32,
             top: (y as f32 * sy).round() as i32,

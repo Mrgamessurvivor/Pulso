@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Pulso">
+  <defs>
+    <linearGradient id="green" x2="0.35" y2="1"><stop stop-color="#e4ffa6"/><stop offset="1" stop-color="#b3f455"/></linearGradient>
+  </defs>
+  <rect x="5" y="5" width="118" height="118" rx="36" fill="#172027" stroke="#303a38"/>
+  <rect x="11" y="11" width="106" height="106" rx="31" fill="url(#green)"/>
+  <path d="M31 57v14m16-30v46m17-59v72m17-52v32m16-23v14" stroke="#151916" stroke-width="9.5" stroke-linecap="round" fill="none"/>
+</svg>

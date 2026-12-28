@@ -1,7 +1,7 @@
 use crate::{audio::*, data::*, draw::*, files::*, music::*};
 use std::{fs, time::Instant};
 use windows_sys::Win32::Foundation::HWND;
-pub const PAGES: [&str; 15] = [
+pub const PAGES: [&str; 16] = [
     "Inicio",
     "Mi ruta",
     "Academia",
@@ -17,6 +17,7 @@ pub const PAGES: [&str; 15] = [
     "Pedalera",
     "Progreso",
     "Ajustes",
+    "Guía y fuentes",
 ];
 pub const TASKS: [&str; 5] = ["Comprendí", "Reconocí", "Leí", "Toqué", "Recordé"];
 pub const SKILLS: [&str; 5] = ["understood", "heard", "read", "played", "mastered"];
@@ -59,6 +60,10 @@ pub struct App {
     pub c: Course,
     pub p: V,
     pub page: usize,
+    pub guide_tab: usize,
+    pub source_start: i32,
+    pub columns: bool,
+    pub wheel: i32,
     pub entry: Instant,
     pub hover: Instant,
     pub msg: String,
@@ -159,6 +164,10 @@ impl App {
             c: Course::new(),
             p,
             page: 0,
+            guide_tab: 0,
+            source_start: 0,
+            columns: false,
+            wheel: 0,
             entry: now,
             hover: now,
             msg: "".into(),
@@ -1157,6 +1166,15 @@ impl App {
                 self.halt_mic()
             }
             "go" => self.go(z),
+            "guide" => self.guide_tab = z.min(1),
+            "columns" => {
+                self.columns = !self.columns;
+                self.wheel = 0;
+            }
+            "scroll" => self.source_start = (self.source_start + d).clamp(0, 6),
+            "guidetab" => self.guide_tab = 1 - self.guide_tab,
+            "source" => self.open_source(z),
+            "release" => self.open_link(RELEASE),
             "continue" => {
                 self.idx[1] = self.p["current"].n() as usize;
                 self.go(1)

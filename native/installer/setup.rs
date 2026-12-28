@@ -35,7 +35,7 @@ unsafe extern "system" fn cancel_test(
 }
 fn choose(dir: &Path, test: bool) -> io::Result<Option<bool>> {
     unsafe {
-        let title = wide("Pulso 4.0.0   ·   Instalación para Windows");
+        let title = wide("Pulso 4.0.1   ·   Instalación para Windows");
         let update = dir.join("Pulso.exe").exists();
         let head = wide(if update {
             "Actualizar Pulso"

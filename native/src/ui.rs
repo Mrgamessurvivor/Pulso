@@ -1,7 +1,7 @@
 use crate::{app::*, audio::*, data::*, draw::*, music::*, visual::*};
-pub const ICON: [char; 15] = [
+pub const ICON: [char; 16] = [
     '\u{e80f}', '\u{e82d}', '\u{e7be}', '\u{e189}', '\u{e945}', '\u{e8d2}', '\u{e80a}', '\u{e8d6}',
-    '\u{e768}', '\u{e7f6}', '\u{e916}', '\u{e720}', '\u{e9e9}', '\u{e9d2}', '\u{e713}',
+    '\u{e768}', '\u{e7f6}', '\u{e916}', '\u{e720}', '\u{e9e9}', '\u{e9d2}', '\u{e713}', '\u{e946}',
 ];
 fn on(x: bool) -> u32 {
     if x {
@@ -41,8 +41,8 @@ impl App {
         d.t(76, 18, 130, "Pulso", 31, FG, true);
         d.t(77, 55, 130, "BAJO   /   JAZZ", 11, DIM, true);
         for (i, s) in PAGES.iter().enumerate() {
-            let y = 99
-                + i as i32 * 41
+            let y = 92
+                + i as i32 * 39
                 + if i >= 13 {
                     39
                 } else if i >= 8 {
@@ -69,7 +69,7 @@ impl App {
             d.text_nav(62, y, 140, s, color);
         }
         d.dot(32, 775, 8, 8, GREEN);
-        d.t(45, 764, 158, "Sin conexión    ·    4.0", 14, DIM, false);
+        d.t(45, 764, 158, "Sin conexión", 14, DIM, false);
         let held = self.play.is_some();
         d.t(
             257,
@@ -369,6 +369,7 @@ impl App {
                 12 => self.fx_ui(d),
                 13 => self.progress_ui(d),
                 14 => self.settings_ui(d),
+                15 => self.guide_ui(d),
                 _ => {}
             }
         }
@@ -388,6 +389,18 @@ impl App {
                 INK,
             )
         }
+        d.rect(0, 799, 221, 41, 0, SIDE);
+        d.rect(220, 799, 1, 41, 0, EDGE);
+        let linked = d.hit(632, 800, 237, 34, ("release", 0));
+        d.center(
+            221,
+            799,
+            1059,
+            35,
+            VERSION,
+            16,
+            if linked { GREEN } else { DIM },
+        );
         d.finish();
         if !active && matches!(page, 5 | 11) {
             self.selector(d)
@@ -1413,7 +1426,7 @@ impl App {
         d.line(x + w - 33, y + 27, x + w - 27, y + 33, 2.5, 0xadadb0);
         d.line(x + w - 27, y + 33, x + w - 21, y + 27, 2.5, 0xadadb0);
         if let Some(row) = self.menu {
-            d.hit(0, 0, 1280, 800, ("choose", -1));
+            d.hit(0, 0, 1280, SCREEN_H, ("choose", -1));
             let top = y + h + 5;
             d.rect(x + 3, top + 5, w + 3, 264, 3, 0x111114);
             d.rect(x, top, w, 261, 0, 0xb5b5b5);

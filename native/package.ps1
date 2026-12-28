@@ -2,6 +2,10 @@
 $ErrorActionPreference = "Stop"
 Push-Location $PSScriptRoot
 try {
+    $version = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+    if ($env:PULSO_TAG -and "v$version" -ne $env:PULSO_TAG) { throw 'La etiqueta de GitHub no coincide con Cargo' }
+    $web = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../dist/index.html') -Encoding UTF8 -Raw
+    if (!$web.Contains("Pulso " + [char]183 + " v$version</a>") -or !$web.Contains("/releases/tag/v$version`"")) { throw 'El pie de la web no coincide con Cargo' }
     $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $PSScriptRoot 'target' }
     $release = Join-Path $target 'release'
     $output = Join-Path $target 'entrega'
@@ -20,7 +24,7 @@ try {
     Copy-Item -LiteralPath $env:PULSO_EXE -Destination (Join-Path $output 'Pulso.exe') -Force
     $checksums = foreach ($name in 'Pulso-Setup.exe','Pulso.exe') {
         $path = Join-Path $output $name
-        if ((Get-Item -LiteralPath $path).VersionInfo.ProductVersion -ne '4.0.0') { throw "Version incorrecta en $name" }
+        if ((Get-Item -LiteralPath $path).VersionInfo.ProductVersion -ne $version) { throw "Version incorrecta en $name" }
         $digest = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
         "$digest  $name"
     }

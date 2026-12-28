@@ -3,9 +3,10 @@ use std::fs;
 fn render(d: &mut Canvas, a: &App, art: &Art, label: &str) {
     a.render(d, art);
     assert!(d.hits.len() > 15);
+    assert!(d.hits.iter().any(|h| h.a.0 == "release" && h.y >= 800));
     for h in &d.hits {
         assert!(
-            h.x >= 0 && h.y >= 0 && h.x + h.w <= 1280 && h.y + h.h <= 800,
+            h.x >= 0 && h.y >= 0 && h.x + h.w <= 1280 && h.y + h.h <= SCREEN_H,
             "{} {:?}",
             label,
             h.a
@@ -42,14 +43,20 @@ fn render(d: &mut Canvas, a: &App, art: &Art, label: &str) {
 #[test]
 fn screens() {
     let art = Art::new();
-    let mut d = Canvas::new(1280, 800);
+    let mut d = Canvas::screen(1280, SCREEN_H);
     let mut a = App::new(data::fresh());
     a.readonly = false;
-    for p in 0..15 {
+    for p in 0..16 {
         a.go(p);
         a.entry -= std::time::Duration::from_secs(1);
         render(&mut d, &a, &art, &p.to_string())
     }
+    assert_eq!(d.hits.iter().filter(|h| h.a.0 == "source").count(), 7);
+    a.act(("columns", 0));
+    render(&mut d, &a, &art, "sources");
+    assert_eq!(d.hits.iter().filter(|h| h.a.0 == "source").count(), 13);
+    a.act(("guide", 1));
+    render(&mut d, &a, &art, "guide");
     a.go(6);
     if let Some(out) = std::env::var_os("PULSO_QA") {
         visual::export_gif(&a, &std::path::PathBuf::from(out).join("scale.gif")).unwrap()
@@ -117,7 +124,7 @@ fn rhythm_timing() {
 #[test]
 fn selector() {
     let art = Art::new();
-    let mut d = Canvas::new(1280, 800);
+    let mut d = Canvas::screen(1280, SCREEN_H);
     let mut a = App::new(data::fresh());
     for page in [5, 11] {
         a.go(page);
@@ -166,4 +173,28 @@ fn selector() {
         s.key(VK_ESCAPE);
     }
     assert_eq!(s.app.line.notes, vec![33, 38, 33, 38]);
+}
+#[test]
+fn scrolling() {
+    let mut a = App::new(data::fresh());
+    a.readonly = true;
+    a.go(15);
+    assert!(a.is_list());
+    a.wheel_guide(-60);
+    assert_eq!(a.source_start, 0);
+    a.wheel_guide(-60);
+    assert_eq!(a.source_start, 2);
+    a.move_thumb(800);
+    assert_eq!(a.source_start, 6);
+    assert_eq!(a.thumb() + 302, 772);
+    let art = Art::new();
+    let mut d = Canvas::screen(1024, 672);
+    render(&mut d, &a, &art, "end");
+    assert!(d.hits.iter().any(|h| h.a == ("source", 12)));
+    a.move_thumb(-20);
+    assert_eq!(a.source_start, 0);
+    a.act(("columns", 0));
+    assert!(!a.is_list());
+    a.render(&mut d, &art);
+    assert!(!d.hits.iter().any(|h| h.a.0 == "rail"));
 }

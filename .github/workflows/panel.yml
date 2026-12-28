@@ -1,0 +1,48 @@
+name: Actividad de Pulso
+on:
+  workflow_run:
+    workflows: ['Pulso Windows']
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+  push:
+    paths: ['.github/panel/**', '.github/workflows/panel.yml']
+    branches: [main]
+permissions:
+  contents: write
+  pull-requests: read
+concurrency:
+  group: pulso-panel
+  cancel-in-progress: false
+jobs:
+  actualizar:
+    if: github.repository == 'Mrgamessurvivor/Pulso' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')) && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'Publicar Pulso'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+          persist-credentials: false
+      - name: Dibujar el panel con el historial de GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TZ=UTC
+          rustc --edition 2021 .github/panel/panel.rs -o "$RUNNER_TEMP/panel"
+          for i in {29..0}; do date -u -d "$i days ago" +%F; done > dias.txt
+          git log --first-parent --invert-grep --grep='^Actualizar panel de Pulso' --date=format-local:%F --format=%cd > commits.txt
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft==false and .prerelease==false) | [.published_at[0:10],.tag_name] | @tsv' > versiones.txt
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=all&per_page=100" --jq '.[] | [.created_at[0:10],.state] | @tsv' > cambios.txt
+          "$RUNNER_TEMP/panel"
+          dest=docs/actividad.svg
+          if test -f "$dest" && cmp -s actividad.svg "$dest"; then exit 0; fi
+          args=()
+          if test -f "$dest"; then args=(-f "sha=$(git rev-parse HEAD:$dest)"); fi
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/$dest" -f "message=Actualizar panel de Pulso" -f branch=main -f "content=$(base64 -w0 actividad.svg)" "${args[@]}" --jq '.content.html_url'
+

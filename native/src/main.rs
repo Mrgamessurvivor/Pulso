@@ -4,6 +4,7 @@ mod audio;
 mod data;
 mod draw;
 mod files;
+mod guide;
 mod install;
 mod music;
 mod ui;
@@ -43,7 +44,7 @@ impl State {
     fn track(&mut self, l: isize) {
         self.c.cursor = (
             ((l as i16 as i32) - self.x) * 1280 / self.c.w,
-            ((l >> 16) as i16 as i32 - self.y) * 800 / self.c.h,
+            ((l >> 16) as i16 as i32 - self.y) * SCREEN_H / self.c.h,
         )
     }
     fn act(&mut self, a: Act) {
@@ -60,6 +61,19 @@ impl State {
         self.c.hits.clear()
     }
     unsafe fn key(&mut self, code: u16) -> bool {
+        if self.app.is_list() {
+            let delta = match code {
+                VK_UP => -1,
+                VK_DOWN => 1,
+                VK_PRIOR | VK_HOME => -6,
+                VK_NEXT | VK_END => 6,
+                _ => 0,
+            };
+            if delta != 0 {
+                self.act(("scroll", delta));
+                return true;
+            }
+        }
         if let Some(i) = self.app.menu {
             let next = match code {
                 VK_UP => app::wrap(i, -1, 7),
@@ -146,6 +160,7 @@ impl State {
                 5 => "piece",
                 9 => "ear",
                 10 => "rhythmkind",
+                15 => "guidetab",
                 _ => return false,
             };
             self.act((id, if code == VK_LEFT { -1 } else { 1 }))
@@ -161,12 +176,12 @@ impl State {
                 let dc = BeginPaint(h, &mut ps);
                 let mut r = RECT::default();
                 GetClientRect(h, &mut r);
-                let width = r.right.min(r.bottom * 8 / 5).clamp(16, 4096);
-                let height = width * 5 / 8;
+                let width = r.right.min(r.bottom * 1280 / SCREEN_H).clamp(16, 4096);
+                let height = width * SCREEN_H / 1280;
                 self.x = (r.right - width) / 2;
                 self.y = (r.bottom - height) / 2;
                 if width != self.c.w {
-                    self.c = Canvas::new(width, height)
+                    self.c = Canvas::screen(width, height)
                 }
                 self.app.render(&mut self.c, &self.art);
                 if self.x != 0 || self.y != 0 {
@@ -177,9 +192,19 @@ impl State {
                 return Some(0);
             }
             WM_ERASEBKGND => return Some(1),
+            WM_MOUSEWHEEL if self.app.is_list() => {
+                self.app.wheel_guide((w >> 16) as i16 as i32);
+                self.c.focus = usize::MAX;
+                self.c.hits.clear();
+            }
             WM_MOUSEMOVE => {
                 let old = self.hit();
                 self.track(l);
+                if let Some(("drag", dy)) = self.down {
+                    self.app.move_thumb(self.c.cursor.1 - dy);
+                    InvalidateRect(h, null(), 0);
+                    return Some(0);
+                }
                 if self.hit() == old {
                     return Some(0);
                 }
@@ -203,6 +228,15 @@ impl State {
             WM_LBUTTONDOWN => {
                 self.track(l);
                 self.down = self.hit();
+                if self.down == Some(("rail", 0)) {
+                    let mut dy = self.c.cursor.1 - self.app.thumb();
+                    if !(0..302).contains(&dy) {
+                        dy = 151;
+                        self.app.move_thumb(self.c.cursor.1 - dy)
+                    }
+                    self.down = Some(("drag", dy));
+                    self.c.focus = usize::MAX;
+                }
                 self.c.press = true;
                 SetCapture(h);
                 if self.down == Some(("tap", 0)) {
@@ -214,6 +248,9 @@ impl State {
                 self.c.press = false;
                 ReleaseCapture();
                 if let Some(a) = self.down.take() {
+                    if a.0 == "drag" {
+                        self.app.move_thumb(self.c.cursor.1 - a.1)
+                    }
                     if Some(a) == self.hit() && a.0 != "tap" {
                         self.act(a)
                     }
@@ -225,7 +262,10 @@ impl State {
                 self.c.press = false;
             }
             WM_KEYDOWN => {
-                if l & (1 << 30) != 0 && w != VK_BACK as usize {
+                if l & (1 << 30) != 0
+                    && w != VK_BACK as usize
+                    && !(self.app.is_list() && matches!(w as u16, VK_UP | VK_DOWN))
+                {
                     return Some(0);
                 }
                 if !self.key(w as u16) {
@@ -284,13 +324,13 @@ fn main() {
         }
         if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--self-test")) {
             let art = Art::new();
-            let mut c = Canvas::new(1024, 640);
+            let mut c = Canvas::screen(1024, 672);
             let mut app = App::new(data::fresh());
             app.readonly = true;
             for page in [0, 3, 5, 6, 7, 14] {
                 app.go(page);
                 app.render(&mut c, &art);
-                assert!(c.hits.len() > 15 && c.pixels().len() == 1024 * 640 * 4)
+                assert!(c.hits.len() > 15 && c.pixels().len() == 1024 * 672 * 4)
             }
             return;
         }
@@ -320,12 +360,12 @@ fn main() {
         SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut area as *mut RECT).cast(), 0);
         let sw = area.right - area.left;
         let sh = area.bottom - area.top;
-        let width = ((sw - 74).min((sh - 102) * 8 / 5)).clamp(880, 1648);
+        let width = ((sw - 74).min((sh - 102) * 1280 / SCREEN_H)).clamp(880, 1648);
         let mut r = RECT {
             left: 0,
             top: 0,
             right: width,
-            bottom: width * 5 / 8,
+            bottom: width * SCREEN_H / 1280,
         };
         AdjustWindowRect(&mut r, WS_OVERLAPPEDWINDOW, 0);
         let (w, y) = (r.right - r.left, r.bottom - r.top);
@@ -359,7 +399,7 @@ fn main() {
         STATE.with(|s| {
             s.replace(Some(State {
                 app,
-                c: Canvas::new(width, width * 5 / 8),
+                c: Canvas::screen(width, width * SCREEN_H / 1280),
                 art,
                 down: None,
                 x: 0,

@@ -1,0 +1,12 @@
+# Historial de Pulso
+
+| Versión | Incluye |
+| --- | --- |
+| [4.0.1](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.1) | Guía rápida, 13 fuentes con iconos propios, desplazamiento integrado, versión enlazada y nueva portada del repositorio. |
+| [4.0.0](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.0.0) | Aplicación e instalador en Rust para Windows x64, selector de ejercicios, calibración y grabación local. |
+| [3.0.0](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v3.0.0) | Armaduras, escalas y entrenamiento de velocidad en la edición web. |
+| [2.0.0](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v2.0.0) | Segunda edición web para navegador. |
+
+El [listado de publicaciones](https://github.com/Mrgamessurvivor/Pulso/releases) conserva las descargas anteriores. Para cambiar de navegador a Windows, exporta el progreso en JSON desde la copia que usas para estudiar y abre **Ajustes → Importar progreso** en Windows.
+
+El panel de la portada muestra los últimos treinta días en UTC. Cada barra representa un día. El historial de la rama principal excluye las actualizaciones automáticas del propio gráfico. Las solicitudes abiertas se cuentan en todo el repositorio y las barras muestran las nuevas solicitudes del período. Los datos provienen de GitHub y se procesan con [Rust](.github/panel/panel.rs).

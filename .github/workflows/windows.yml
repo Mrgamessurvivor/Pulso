@@ -1,10 +1,12 @@
 name: Pulso Windows
+env:
+  PULSO_TAG: v4.0.1
 on:
   push:
     branches: [main]
-    paths: ['native/**', '.github/workflows/windows.yml']
+    paths: ['native/**', '.github/workflows/windows.yml', 'dist/index.html']
   pull_request:
-    paths: ['native/**', '.github/workflows/windows.yml']
+    paths: ['native/**', '.github/workflows/windows.yml', 'dist/index.html']
 
 permissions:
   contents: read
@@ -23,14 +25,14 @@ jobs:
           rustc -Vv
           ./native/package.ps1
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.event.head_commit.message == 'Publicar Pulso v4.0.0'
+        if: github.event_name == 'push' && github.event.head_commit.message == 'Publicar Pulso v4.0.1'
         with:
           name: Pulso-Windows
           path: native/target/entrega/*
           if-no-files-found: error
           retention-days: 2
   publicar:
-    if: github.repository == 'Mrgamessurvivor/Pulso' && github.event_name == 'push' && github.event.head_commit.message == 'Publicar Pulso v4.0.0'
+    if: github.repository == 'Mrgamessurvivor/Pulso' && github.event_name == 'push' && github.event.head_commit.message == 'Publicar Pulso v4.0.1'
     needs: compilar
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -50,9 +52,9 @@ jobs:
         run: |
           set -euo pipefail
           (cd entrega && sha256sum --check SHA256SUMS.txt)
-          gh release create v4.0.0 entrega/Pulso-Setup.exe entrega/Pulso.exe entrega/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Pulso 4.0.0 · Estudio de bajo en Rust para Windows" --notes-file native/RELEASE.md --latest
-          gh release download v4.0.0 --dir "$RUNNER_TEMP/validar"
+          gh release create "$PULSO_TAG" entrega/Pulso-Setup.exe entrega/Pulso.exe entrega/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Pulso 4.0.1 · Bajo y armonía jazz para Windows" --notes-file native/RELEASE.md --latest
+          gh release download "$PULSO_TAG" --dir "$RUNNER_TEMP/validar"
           for f in Pulso-Setup.exe Pulso.exe SHA256SUMS.txt; do cmp "entrega/$f" "$RUNNER_TEMP/validar/$f"; done
           (cd "$RUNNER_TEMP/validar" && sha256sum --check SHA256SUMS.txt)
-          gh release view v4.0.0 --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,assets:[.assets[]|{name,size,url,digest}]}'
+          gh release view "$PULSO_TAG" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,assets:[.assets[]|{name,size,url,digest}]}'
 
