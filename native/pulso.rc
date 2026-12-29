@@ -1,7 +1,7 @@
 1 ICON "assets\\pulso.ico"
 1 VERSIONINFO
-FILEVERSION 4,2,0,0
-PRODUCTVERSION 4,2,0,0
+FILEVERSION 4,3,0,0
+PRODUCTVERSION 4,3,0,0
 FILEOS 0x40004L
 FILETYPE 1
 BEGIN
@@ -12,8 +12,8 @@ BEGIN
  VALUE "ProductName", "Pulso"
  VALUE "FileDescription", "Pulso - Bajo y armonia jazz"
  VALUE "CompanyName", "Pulso"
- VALUE "FileVersion", "4.2.0"
- VALUE "ProductVersion", "4.2.0"
+ VALUE "FileVersion", "4.3.0"
+ VALUE "ProductVersion", "4.3.0"
  END
  END
  BLOCK "VarFileInfo"

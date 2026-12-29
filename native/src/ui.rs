@@ -3,6 +3,11 @@ pub const ICON: [char; 16] = [
     '\u{e80f}', '\u{e82d}', '\u{e7be}', '\u{e189}', '\u{e945}', '\u{e8d2}', '\u{e80a}', '\u{e8d6}',
     '\u{e768}', '\u{e7f6}', '\u{e916}', '\u{e720}', '\u{e9e9}', '\u{e9d2}', '\u{e713}', '\u{e946}',
 ];
+// Room between the left selector and the right-aligned commands, in chrome units.
+fn exercise_room(d: &Canvas, start: i32, commands: i32) -> i32 {
+    let l = d.layout;
+    ((l.x(1242) - l.x(257)) as f32 / l.chrome()).floor() as i32 - start - commands - 14
+}
 fn on(x: bool) -> u32 {
     if x {
         GREEN
@@ -77,84 +82,140 @@ fn practice_mark(d: &Canvas, x: i32, y: i32, kind: usize, c: u32, t: f32) {
     }
 }
 impl App {
-    // Navigation is the first group of hit targets. Reuse them on hover
-    // so a pointer crossing the sidebar never has to decode the cover.
+    // The sidebar is a short list. Explore replaces it in-place, without
+    // registering any hidden targets in the keyboard or accessibility tree.
     fn navigation(&self, d: &mut Canvas, cached: bool) {
         d.chrome(0, 0, |d| {
             let height = (d.h as f32 / d.layout.chrome()).ceil() as i32;
             let top = (d.layout.header as f32 / d.layout.chrome()).round() as i32;
-            let step = ((height - top - 114) / 16).clamp(27, 46);
-            let row = step - 3;
             d.sidebar(height);
-            d.logo(21, top / 2 - 10);
-            d.label(59, 4, 120, top, "Pulso", 24, FG, 700);
-            let enter = if self.p["reduce"].yes() {
-                1.
-            } else {
-                ease(self.page_entered.elapsed().as_secs_f32() / 0.27)
-            };
-            for (i, s) in PAGES.iter().enumerate() {
-                let y = if i >= 13 {
-                    height - 17 - (16 - i as i32) * step
-                } else {
-                    top + 30 + i as i32 * step + if i >= 8 { 32 } else { 0 }
+            d.logo(13, top / 2 - 10);
+            d.label(50, 4, 64, top, "Pulso", 21, FG, 600);
+            let mut index = 0;
+            let mut item = |d: &mut Canvas, target: Option<usize>, y: i32, h: i32| {
+                let (act, title, icon) = match target {
+                    Some(i) => (("go", i as i32), PAGES[i], ICON[i]),
+                    None if self.explore => (("explore", 0), "Volver", '\u{e72b}'),
+                    None => (("explore", 0), "Explorar", '\u{e80a}'),
                 };
-                if let Some(group) = match i {
-                    0 => Some("Estudio"),
-                    8 => Some("Práctica"),
-                    13 => Some("Personal"),
-                    _ => None,
-                } {
-                    d.label(22, y - 27, 146, 21, group, 13, 0x9caac2, 600);
-                }
                 let hot = if cached {
-                    d.hits[i].has(d.cursor)
+                    d.hits[index].has(d.cursor)
                 } else {
-                    d.hit(12, y, 174, row, ("go", i as i32))
+                    let over = d.hit(12, y, 171, h, act);
+                    *d.labels.last_mut().unwrap() = title.into();
+                    over
                 };
-                let current = self.page == i;
-                let tint = match i {
-                    0..=2 => GREEN,
-                    3..=7 => LILAC,
-                    8..=12 => ICE,
-                    _ => SUN,
-                };
-                if current {
-                    let color = mix(SUB, tint, 0.06 + 0.11 * enter);
-                    d.control(
-                        12,
-                        y,
-                        174,
-                        row,
-                        if hot { mix(color, FG, 0.05) } else { color },
-                    );
-                    let mark = (enter * (row - 15) as f32).round() as i32;
-                    d.rect(13, y + (row - mark) / 2, 3, mark, 2, tint);
-                } else if hot {
-                    d.rect(12, y, 174, row, 10, if d.press { EDGE } else { SUB });
-                }
-                let color = if current || hot { FG } else { 0xd1d7e4 };
-                d.icon(
-                    20,
-                    y + (row - 28) / 2,
-                    ICON[i],
-                    16,
-                    if current || hot {
-                        tint
+                index += 1;
+                let current = target == Some(self.page);
+                let t = d.hover_level(hot, d.hits[index - 1]);
+                let ink = if current { GREEN } else { mix(DIM, FG, t) };
+                if current || t > 0. {
+                    let base = if current {
+                        mix(SIDE, GREEN, 0.12)
                     } else {
-                        mix(DIM, tint, 0.4)
-                    },
-                );
+                        SIDE
+                    };
+                    let tint = if current {
+                        mix(base, FG, t * 0.05)
+                    } else {
+                        mix(base, SUB, t)
+                    };
+                    d.rect(12, y, 171, h, 10, if hot && d.press { EDGE } else { tint });
+                    if current {
+                        d.rect(12, y + (h - 18) / 2, 3, 18, 1, GREEN);
+                    }
+                }
+                d.icon(19, y + (h - 28) / 2, icon, 16, ink);
                 d.label(
                     53,
                     y,
-                    130,
-                    row,
-                    s,
-                    15,
-                    color,
-                    if current { 600 } else { 400 },
+                    128,
+                    h,
+                    title,
+                    14,
+                    ink,
+                    if current || target.is_none() {
+                        600
+                    } else {
+                        400
+                    },
                 );
+                if target.is_none() && !self.explore {
+                    d.icon(151, y + (h - 24) / 2, '\u{e76c}', 12, DIM);
+                }
+            };
+            if self.explore {
+                let step = ((height - top - 64) / 12).clamp(30, 53);
+                let start = top + 14;
+                item(d, None, start, step - 4);
+                d.rect(24, start + step + 5, 146, 1, 0, EDGE);
+                for (n, i) in [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15].into_iter().enumerate() {
+                    item(d, Some(i), start + step + 17 + n as i32 * step, step - 4);
+                }
+            } else {
+                let step = ((height - top - 139) / 7).clamp(40, 46);
+                let start = top + 19;
+                for (n, target) in [Some(0), Some(1), Some(11), None].into_iter().enumerate() {
+                    item(d, target, start + n as i32 * step, step - 6);
+                }
+                if !matches!(self.page, 0 | 1 | 11 | 13 | 14) {
+                    item(d, Some(self.page), start + 4 * step, step - 6);
+                }
+                let bottom = height - 15 - 2 * step;
+                let mins = self.p["seconds"][&date()].n() / 60;
+                let goal = self.p["goal"].n().max(5);
+                d.label(25, bottom - 81, 143, 24, "Práctica de hoy", 14, DIM, 500);
+                d.label(
+                    25,
+                    bottom - 58,
+                    144,
+                    26,
+                    &format!("{mins} de {goal} min"),
+                    16,
+                    FG,
+                    600,
+                );
+                d.bar(25, bottom - 23, 143, mins as f32 / goal as f32, GREEN);
+                item(d, Some(13), bottom, step - 6);
+                item(d, Some(14), bottom + step, step - 6);
+            }
+            let dark = self.p["dark"].yes();
+            for (x, icon, command, title) in [
+                (116, '\u{e721}', "find", "Buscar en Pulso · Ctrl + K"),
+                (
+                    152,
+                    if dark { '\u{e708}' } else { '\u{e706}' },
+                    "theme",
+                    if dark {
+                        "Activar modo claro"
+                    } else {
+                        "Activar modo oscuro"
+                    },
+                ),
+            ] {
+                let y = (top - 34) / 2 + 3;
+                if command == "find"
+                    && (self.live
+                        || self.journal.is_some()
+                        || self.quiz.is_some()
+                        || self.game.is_some()
+                        || self.menu.is_some())
+                {
+                    continue;
+                }
+                let hot = if cached {
+                    d.hits[index].has(d.cursor)
+                } else {
+                    let over = d.hit(x, y, 34, 34, (command, 0));
+                    *d.labels.last_mut().unwrap() = title.into();
+                    over
+                };
+                let t = d.hover_level(hot, d.hits[index]);
+                if t > 0. {
+                    d.rect(x, y, 34, 34, 9, mix(SIDE, SUB, t))
+                }
+                d.icon(x + 3, y + 3, icon, 16, if hot { GREEN } else { FG });
+                index += 1;
             }
         });
     }
@@ -162,11 +223,12 @@ impl App {
         if self.menu.is_some()
             || self.update.panel
             || d.focus != usize::MAX
-            || d.hits.len() < PAGES.len()
-            || !d.hits[..PAGES.len()]
-                .iter()
-                .enumerate()
-                .all(|(i, h)| h.a == ("go", i as i32))
+            || d.hits.first().map(|h| h.a)
+                != Some(if self.explore {
+                    ("explore", 0)
+                } else {
+                    ("go", 0)
+                })
         {
             return false;
         }
@@ -178,9 +240,13 @@ impl App {
     fn monitor_controls(&self, d: &mut Canvas, x: i32) -> i32 {
         let monitor = &self.monitor;
         let active = monitor.active();
+        if !active {
+            d.action(x, -17, 96, 34, '\u{e7f6}', "Oír bajo", ("monitor", 0), ICE);
+            return x;
+        }
         let hot = d.hit(x, -17, 96, 34, ("monitor", 0));
-        let tint = if active && monitor.ready { GREEN } else { SUB };
-        let ink = if tint == GREEN { INK } else { FG };
+        let tint = if monitor.ready { GREEN } else { SUB };
+        let ink = if monitor.ready { inverse() } else { FG };
         d.control(
             x,
             -17,
@@ -192,49 +258,48 @@ impl App {
                 tint
             },
         );
-        if active {
-            d.rect(x + 11, -5, 10, 10, 2, ink);
-            d.center(
-                x + 24,
-                -17,
-                66,
-                34,
-                if monitor.ready {
-                    "En vivo"
-                } else {
-                    "Espera…"
-                },
-                15,
-                ink,
-            );
-            let v = x - 118;
-            d.rect(v, -17, 112, 34, 9, SUB);
-            d.btn(v, -17, 27, 34, "−", ("monitor_level", -1), SUB);
-            d.center(
-                v + 25,
-                -17,
-                62,
-                34,
-                monitor.label(),
-                14,
-                if monitor.volume() > 100 { SUN } else { FG },
-            );
-            d.btn(v + 85, -17, 27, 34, "+", ("monitor_level", 1), SUB);
-            if monitor.limiting {
-                d.rect(v + 35, 11, 42, 2, 1, RED);
-            } else if monitor.signal {
-                d.rect(v + 42, 11, 28, 2, 1, GREEN);
-            }
-            v
-        } else {
-            d.icon(x + 4, -14, '\u{e7f6}', 16, ICE);
-            d.center(x + 28, -17, 63, 34, "Oír bajo", 15, ink);
-            x
+        d.rect(x + 11, -5, 10, 10, 2, ink);
+        d.center(
+            x + 24,
+            -17,
+            66,
+            34,
+            if monitor.ready {
+                "En vivo"
+            } else {
+                "Espera…"
+            },
+            15,
+            ink,
+        );
+        let v = x - 118;
+        d.rect(v, -17, 112, 34, 9, SUB);
+        d.btn(v, -17, 27, 34, "−", ("monitor_level", -1), SUB);
+        d.center(
+            v + 25,
+            -17,
+            62,
+            34,
+            monitor.label(),
+            14,
+            if monitor.volume() > 100 { SUN } else { FG },
+        );
+        d.btn(v + 85, -17, 27, 34, "+", ("monitor_level", 1), SUB);
+        if monitor.limiting {
+            d.rect(v + 35, 11, 42, 2, 1, RED);
+        } else if monitor.signal {
+            d.rect(v + 42, 11, 28, 2, 1, GREEN);
         }
+        v
     }
     pub fn render(&self, d: &mut Canvas, art: &Art) {
+        appearance(!self.p["dark"].yes());
         d.clear();
         d.lesson();
+        if self.finder.open && !self.update.panel {
+            self.finder_ui(d);
+            return;
+        }
         d.backdrop();
         // An open selector owns pointer feedback, including over the controls below it.
         let cursor = d.cursor;
@@ -257,11 +322,8 @@ impl App {
         let a = self.major();
         self.navigation(d, false);
         let header_room = ((d.layout.x(1242) - d.layout.x(257)) as f32 / d.layout.chrome()) as i32;
-        let controls = if self.update.ready().is_some() {
-            412
-        } else {
-            370
-        };
+        let controls = if self.game.is_some() { 370 } else { 185 }
+            + if self.update.ready().is_some() { 42 } else { 0 };
         let available = header_room - controls - if self.monitor.active() { 221 } else { 103 };
         let title_width = if self.play.is_some() && available < 380 {
             (available - 92).clamp(100, 215)
@@ -312,37 +374,32 @@ impl App {
                 self.games_header(d, g, x);
                 return;
             }
-            d.btn(
+            // Only one tempo control. Its centre starts and stops the beat.
+            d.rect(
                 x,
-                -17,
-                110,
-                34,
-                if held { "■  Detener" } else { "Metrónomo" },
+                -18,
+                185,
+                36,
+                10,
+                if held {
+                    mix(PANEL, SUN, 0.15)
+                } else {
+                    mix(PANEL, SUB, 0.54)
+                },
+            );
+            d.btn(x, -18, 35, 36, "‹", ("tempo", -1), SUB);
+            let tempo = format!("{} BPM", self.bpm());
+            d.action(
+                x + 36,
+                -18,
+                113,
+                36,
+                if held { '\u{e71a}' } else { '\u{e768}' },
+                if held { "Detener" } else { &tempo },
                 if held { ("stop", 0) } else { ("metro", 0) },
-                if held { SUN } else { SUB },
+                if held { SUN } else { FG },
             );
-            d.control(x + 117, -17, 128, 34, SUB);
-            d.btn(x + 117, -17, 30, 34, "‹", ("tempo", -1), SUB);
-            d.center(x + 146, -17, 70, 34, format!("{} BPM", self.bpm()), 14, FG);
-            d.btn(x + 215, -17, 30, 34, "›", ("tempo", 1), SUB);
-            d.btn(
-                x + 252,
-                -17,
-                62,
-                34,
-                format!("{} %", self.p["volume"].n()),
-                ("go", 14),
-                SUB,
-            );
-            d.btn(
-                x + 321,
-                -17,
-                49,
-                34,
-                "A B",
-                ("go", 11),
-                if self.mic.is_some() { RED } else { SUB },
-            );
+            d.btn(x + 150, -18, 35, 36, "›", ("tempo", 1), SUB);
             let x = self.monitor_controls(d, x - 103);
             if self.coach.has_award() {
                 return;
@@ -397,11 +454,12 @@ impl App {
                 3 => self.keys_ui(d),
                 4 if self.study.tutor.is_some() => self.reason_ui(d, self.study.tutor.unwrap()),
                 4 => {
-                    d.btn(
+                    d.action(
                         915,
                         105,
                         327,
                         44,
+                        '\u{ea80}',
                         "Entender antes de correr",
                         ("reason", 0),
                         LILAC,
@@ -420,6 +478,9 @@ impl App {
                     .into_iter()
                     .enumerate()
                     {
+                        if i >= 3 && !self.extra {
+                            break;
+                        }
                         let x = 283 + (i % 3) as i32 * 318;
                         let y = 242 + (i / 3) as i32 * 96;
                         legend(d, x, y, 302, title);
@@ -434,31 +495,43 @@ impl App {
                         ("begin", 0),
                         GREEN,
                     );
-                    d.btn(
-                        602,
+                    if self.extra {
+                        d.toggle(
+                            594,
+                            454,
+                            303,
+                            62,
+                            "Primero de memoria",
+                            ("mental_first", 0),
+                            self.p["mental"].yes(),
+                        );
+                    } else {
+                        let summary = if self.p["mental"].yes() {
+                            "De memoria   ·   Sin reloj ni puntos".to_owned()
+                        } else {
+                            format!("Respuesta   {}      ·      Exposición   {}      ·      Escala   {}",ms(LIMIT[self.idx[19]]),ms(FLASH[self.idx[20]]),self.c.scales[self.idx[3]][0])
+                        };
+                        d.label(283, 337, 906, 45, &summary, 18, DIM, 500);
+                        d.label(
+                            283,
+                            386,
+                            909,
+                            38,
+                            "Teclas 1–4 para responder. Enter para avanzar.",
+                            16,
+                            DIM,
+                            400,
+                        );
+                    }
+                    d.action(
+                        918,
                         454,
-                        311,
+                        300,
                         62,
-                        if self.p["mental"].yes() {
-                            "✓ Primero de memoria"
-                        } else {
-                            "Primero de memoria"
-                        },
-                        ("mental_first", 0),
-                        if self.p["mental"].yes() { ICE } else { SUB },
-                    );
-                    d.para(
-                        930,
-                        450,
-                        291,
-                        89,
-                        if self.p["mental"].yes() {
-                            "Piensa y revela sin reloj ni puntos."
-                        } else {
-                            "Teclas 1–4 para responder. Enter para avanzar."
-                        },
-                        16,
-                        DIM,
+                        '\u{e9e9}',
+                        if self.extra { "Listo" } else { "Ajustar ronda" },
+                        ("extra", 0),
+                        FG,
                     );
                     d.card(257, 585, 985, 175);
                     legend(d, 282, 610, 700, "PARA ENTRENAR UNA TONALIDAD");
@@ -469,11 +542,12 @@ impl App {
                 6 => self.fret_ui(d),
                 7 => {
                     key(d, self, 257, 110, 224);
-                    d.btn(
+                    d.action(
                         496,
                         110,
                         195,
                         42,
+                        '\u{e8ab}',
                         if self.chord_size == 4 {
                             "Séptimas"
                         } else {
@@ -501,7 +575,7 @@ impl App {
                                 PANEL
                             },
                         );
-                        let c = if hit { INK } else { FG };
+                        let c = if hit { inverse() } else { FG };
                         let suffix = if self.chord_size == 4 {
                             CHORDS[j]
                         } else {
@@ -550,8 +624,17 @@ impl App {
                         ("chordnote", k as i32),
                         GREEN,
                     );
-                    d.btn(508, 598, 224, 48, "Arpegio", ("line", 0), SUB);
-                    d.btn(747, 598, 231, 48, "Practicar con banda", ("go", 8), SUB);
+                    d.action(508, 598, 191, 48, '\u{e8d6}', "Arpegio", ("line", 0), FG);
+                    d.action(
+                        926,
+                        598,
+                        289,
+                        48,
+                        '\u{e768}',
+                        "Practicar con banda",
+                        ("go", 8),
+                        ICE,
+                    );
                     d.t(
                         286,
                         688,
@@ -581,7 +664,7 @@ impl App {
                         let x = 257 + j as i32 % 3 * 334;
                         let y = 229 + j as i32 / 3 * 137;
                         let b = d.hit(x, y, 316, 118, ("ear", j as i32 - k as i32));
-                        let c = if k == j { INK } else { FG };
+                        let c = if k == j { inverse() } else { FG };
                         d.glass(
                             x,
                             y,
@@ -663,15 +746,16 @@ impl App {
             34,
             ("release", 0),
         );
-        if !notice && !self.readonly && !self.disk_error {
-            d.btn(
+        if page == 14 && !notice && !self.readonly && !self.disk_error {
+            d.action(
                 251,
                 795,
-                295,
+                224,
                 41,
+                '\u{e740}',
                 "Controles grandes · F7",
                 ("expand", 0),
-                SUB,
+                DIM,
             );
         }
         d.center(
@@ -715,10 +799,10 @@ impl App {
                     "Progreso en modo lectura · exporta una copia antes de salir"
                 },
                 15,
-                INK,
+                inverse(),
             );
         }
-        if !active && (page == 5 || page == 11 && !self.vault.details) {
+        if !active && (page == 5 || page == 11 && !self.vault.details && !self.live) {
             if !self.update.panel {
                 d.cursor = cursor;
             }
@@ -774,7 +858,7 @@ impl App {
             125,
             352,
             30,
-            &format!("MI RUTA   /   LECCIÓN {:02} DE 24", n + 1),
+            &format!("Mi ruta    ·    Lección {:02} de 24", n + 1),
             14,
             GREEN,
             600,
@@ -784,17 +868,17 @@ impl App {
             20..=22 => 36,
             _ => 33,
         };
-        d.label(290, 165 + step, 465, 59, title, size, FG, 700);
-        d.para(293, 239 + step, 438, 68, self.c.route[n][2], 18, 0xd8e9e6);
+        d.label(290, 165 + step, 465, 59, title, size, FG, 600);
+        d.para(293, 239 + step, 438, 68, self.c.route[n][2], 18, FG);
         d.btn(
             293,
             324,
-            189,
-            51,
+            166,
+            44,
             if done == 0 && n == 0 {
-                "Empezar   →"
+                "Empezar"
             } else {
-                "Continuar   →"
+                "Continuar"
             },
             ("continue", 0),
             GREEN,
@@ -835,7 +919,8 @@ impl App {
             };
             let hot = d.hit(x, y, w, h, act);
             let t = ease((entry - 0.075 * i as f32) / 0.775);
-            let tint = mix(PANEL, c, if hot && !d.press { 0.155 } else { 0.048 });
+            let glow = d.hover_level(hot, *d.hits.last().unwrap());
+            let tint = mix(PANEL, c, if d.press { 0.11 } else { 0.055 * glow });
             d.glass(x, y, w, h, 18, tint);
             let cx = x + 41;
             let cy = y + if narrow { 36 } else { 39 };
@@ -845,7 +930,7 @@ impl App {
             });
             let arrow = x + w - 44;
             d.fit(arrow + 13, cy, |d| {
-                d.icon(arrow, cy - 13, '\u{e76c}', 14, if hot { c } else { DIM })
+                d.icon(arrow, cy - 13, '\u{e76c}', 14, mix(DIM, c, glow))
             });
             let (tx, ty) = if narrow {
                 (x + 82, y + 6)
@@ -853,8 +938,8 @@ impl App {
                 (x + 19, y + 64)
             };
             let tw = if narrow { 338 } else { 204 };
-            d.label(tx, ty, tw, 32, name, 21, FG, 600);
-            d.label(tx, ty + 32, tw, 28, sub, 16, DIM, 400);
+            d.label(tx, ty, tw, 32, name, 19, FG, 600);
+            d.label(tx, ty + 32, tw, 28, sub, 15, DIM, 400);
         }
         d.card(257, 660, 985, 107);
         let fraction = (min as f32 / goal as f32).clamp(0., 1.);
@@ -891,62 +976,51 @@ impl App {
         );
     }
     fn lesson_ui(&self, d: &mut Canvas) {
-        let school = self.page == 2;
-        let rows = if school {
-            &self.c.academy
-        } else {
-            &self.c.route
-        };
         let i = self.idx[self.page];
-        let r = &rows[i];
-        if !school {
-            self.practice_ui(d, r);
+        if self.page == 1 {
+            self.practice_ui(d, &self.c.route[i]);
             return;
         }
+        let r = &self.c.academy[i];
         let steps = &self.p["lab"]["steps"][&i.to_string()];
-        d.select(
-            257,
-            104,
-            435,
-            r[0],
-            if school { "block" } else { "chapter" },
-        );
-        d.select(
-            706,
-            104,
-            275,
-            format!("{}  /  {}", i + 1, rows.len()),
-            if school { "school" } else { "lesson" },
-        );
-        d.btn(
-            995,
-            104,
-            247,
-            42,
-            if school {
-                "Comprobar"
-            } else {
-                "Quiz de lección"
-            },
-            ("begin", if school { 2 } else { 1 }),
-            GREEN,
-        );
-        let first = !school && i < 4;
-        if first {
-            d.btn(995, 161, 247, 42, "Jugar  ·  5 retos", ("g_hub", 0), LILAC);
+        if self.study.options {
+            d.stepper(257, 104, 405, r[0], "block");
+            d.rect(670, 116, 1, 18, 0, EDGE);
+            d.stepper(
+                680,
+                104,
+                256,
+                format!("Lección {} de {}", i + 1, self.c.academy.len()),
+                "school",
+            );
+        } else {
+            d.stepper(
+                257,
+                104,
+                514,
+                format!("{}   ·   {} de {}", r[0], i + 1, self.c.academy.len()),
+                "school",
+            );
         }
-        d.t(
+        d.action(
+            1034,
+            104,
+            208,
+            42,
+            '\u{e8fd}',
+            "Comprobar",
+            ("begin", 2),
+            FG,
+        );
+        d.label(
             257,
-            163,
-            if first { 718 } else { 977 },
-            if school {
-                format!("{}    ·    {}", r[1], r[2])
-            } else {
-                r[1].into()
-            },
+            153,
+            985,
+            54,
+            &format!("{}    ·    {}", r[1], r[2]),
             29,
             FG,
-            true,
+            700,
         );
         d.card(257, 218, 985, 184);
         d.para(279, 235, 469, 154, r[3], 18, FG);
@@ -967,33 +1041,140 @@ impl App {
             0,
         );
         self.transport(d, 606);
-        if school {
+        d.rect(257, 670, 985, 1, 0, EDGE);
+        if self.extra {
             for (j, t) in TASKS.iter().enumerate() {
-                d.btn(
+                d.toggle(
                     257 + j as i32 * 199,
                     683,
                     187,
                     42,
                     t,
                     ("step", j as i32),
-                    on(steps[SKILLS[j]].yes()),
-                )
+                    steps[SKILLS[j]].yes(),
+                );
             }
-            d.t(258,740,975,"Marca lo que has practicado. Comprueba el recuerdo al día siguiente, sin mirar las notas.",16,DIM,false)
+            d.label(
+                257,
+                736,
+                725,
+                40,
+                "Marca solo lo que practicaste. Repásalo mañana sin mirar las notas.",
+                16,
+                DIM,
+                500,
+            );
+            d.action(1050, 734, 192, 44, '\u{e73e}', "Listo", ("extra", 0), GREEN);
         } else {
-            self.lesson_coach(d, r[5]);
+            let count = SKILLS.iter().filter(|s| steps[**s].yes()).count();
+            d.label(
+                259,
+                687,
+                637,
+                43,
+                &format!("Tu práctica   ·   {count} de 5 pasos"),
+                19,
+                FG,
+                600,
+            );
+            d.bar(259, 739, 395, count as f32 / 5., GREEN);
+            d.action(
+                941,
+                691,
+                301,
+                47,
+                '\u{e8fd}',
+                "Registrar práctica",
+                ("extra", 0),
+                DIM,
+            );
         }
     }
-    fn transport(&self, d: &mut Canvas, y: i32) {
-        for (x, w, s, a, c) in [
-            (257, 164, "Escuchar", ("line", 0), GREEN),
-            (433, 176, "Con entrada", ("line", 1), SUB),
-            (622, 119, "Clic", ("click", 0), on(self.click)),
-            (753, 131, "Repetir", ("repeat", 0), on(self.repeat)),
-            (897, 141, "Pistas", ("mask", 0), on(!self.hidden)),
-            (1050, 192, "Con mi bajo", ("go", 11), SUB),
-        ] {
-            d.btn(x, y, w, 47, s, a, c)
+    /// Playback stays in one place across the course and the sheet reader.
+    /// Options occupy the same row so the score, hints and coach never move.
+    pub fn transport(&self, d: &mut Canvas, y: i32) {
+        let route = self.page == 1;
+        let playing = self.playing("line") || self.playing("guide");
+        let intro = route
+            && !self.p["coach"]["introduced"].yes()
+            && !self.p["done"].arr().contains(&self.idx[1].into());
+        let (label, action) = if playing {
+            ("Detener", ("stop", 0))
+        } else if route {
+            (
+                "Escuchar ejemplo",
+                if intro {
+                    ("coach_intro", 0)
+                } else {
+                    ("line", 0)
+                },
+            )
+        } else {
+            ("Escuchar", ("line", 0))
+        };
+        d.btn(
+            257,
+            y,
+            218,
+            47,
+            label,
+            action,
+            if playing { SUN } else { GREEN },
+        );
+        if self.study.options {
+            d.toggle(490, y, 95, 47, "Clic", ("click", 0), self.click);
+            d.toggle(592, y, 120, 47, "Repetir", ("repeat", 0), self.repeat);
+            if route {
+                d.action(
+                    716,
+                    y,
+                    182,
+                    47,
+                    '\u{e890}',
+                    ["Pistas · Todas", "Solo trastes", "Sin pistas"][self.study.help],
+                    ("mask", 0),
+                    FG,
+                );
+                d.action(
+                    902,
+                    y,
+                    184,
+                    47,
+                    '\u{e8d2}',
+                    if self.study.context.is_some() {
+                        "Compás entero"
+                    } else {
+                        "Un compás"
+                    },
+                    ("full_bar", 0),
+                    FG,
+                );
+            } else {
+                d.toggle(723, y, 127, 47, "Pistas", ("mask", 0), !self.hidden);
+                if self.page == 2 {
+                    d.action(857, y, 221, 47, '\u{e720}', "Con mi bajo", ("go", 11), FG);
+                } else if self.page == 5 {
+                    d.toggle(857, y, 221, 47, "Cuerda y traste", ("tabs", 0), self.tabs);
+                }
+            }
+            d.action(1100, y, 142, 47, '\u{e73e}', "Listo", ("options", 0), GREEN);
+        } else {
+            d.action(
+                497,
+                y,
+                199,
+                47,
+                '\u{e916}',
+                "Tocar con entrada",
+                ("line", 1),
+                FG,
+            );
+            let (icon, tint) = if self.repeat {
+                ('\u{e8ee}', GREEN)
+            } else {
+                ('\u{e9e9}', DIM)
+            };
+            d.action(1100, y, 142, 47, icon, "Opciones", ("options", 0), tint);
         }
     }
     pub fn note_index(&self) -> usize {
@@ -1015,11 +1196,12 @@ impl App {
         let n = self.scale();
         key(d, self, 257, 105, 238);
         d.select(509, 105, 286, self.c.scales[self.idx[3]][0], "mode");
-        d.btn(
+        d.action(
             810,
             105,
             200,
             42,
+            '\u{e8ab}',
             if self.parallel {
                 "Misma tónica"
             } else {
@@ -1028,7 +1210,7 @@ impl App {
             ("parallel", 0),
             LILAC,
         );
-        d.btn(1024, 105, 218, 42, "Entrenar    →", ("go", 4), GREEN);
+        d.action(1024, 105, 218, 42, '\u{e945}', "Entrenar", ("go", 4), FG);
         d.card(257, 168, 415, 413);
         let (cx, cy) = (464, 367);
         d.fit(cx, cy, |d| {
@@ -1051,7 +1233,7 @@ impl App {
                     d.dot(x, y, 59 + size, 54 + size, mix(PANEL, GREEN, 0.21))
                 }
                 let b = d.hit(x - 29, y - 26, 58, 52, ("fifth", f));
-                let c = if sel { INK } else { FG };
+                let c = if sel { inverse() } else { FG };
                 d.dot(
                     x,
                     y,
@@ -1073,7 +1255,7 @@ impl App {
                     21,
                     &a[5].label,
                     13,
-                    if sel { INK } else { DIM },
+                    if sel { inverse() } else { DIM },
                 );
             }
             d.center(
@@ -1123,8 +1305,8 @@ impl App {
         );
         d.para(714, 388, 495, 108, rule(self.f, &a, self.abc()), 19, DIM);
         d.btn(711, 508, 158, 46, "Escuchar", ("line", 0), GREEN);
-        d.btn(881, 508, 154, 46, "Pedal", ("drone", 0), on(self.drone));
-        d.btn(1048, 508, 169, 46, "Diapasón", ("go", 6), SUB);
+        d.toggle(881, 508, 154, 46, "Pedal", ("drone", 0), self.drone);
+        d.action(1048, 508, 169, 46, '\u{e80a}', "Diapasón", ("go", 6), FG);
         d.t(
             257,
             598,
@@ -1169,11 +1351,12 @@ impl App {
                 c,
             );
         }
-        d.btn(
+        d.action(
             257,
             718,
             223,
             43,
+            '\u{e945}',
             if self.hidden {
                 "Ver en orden"
             } else {
@@ -1220,15 +1403,48 @@ impl App {
             pages.partition_point(|&v| v <= pos).saturating_sub(1)
         };
         d.chrome(257, 132, |d| {
-            d.rect(226, -18, 244, 36, 9, SUB);
+            let width =
+                exercise_room(d, 226, if self.study.options { 364 } else { 180 }).clamp(150, 304);
+            d.rect(226, -18, width, 36, 9, PANEL);
             d.btn(226, -18, 32, 36, "‹", ("piece", -1), SUB);
-            d.center(259, -18, 178, 36, &self.line.title, 15, FG);
-            d.btn(438, -18, 32, 36, "›", ("piece", 1), SUB);
+            d.center(259, -18, width - 66, 36, &self.line.title, 15, FG);
+            d.btn(226 + width - 32, -18, 32, 36, "›", ("piece", 1), SUB);
         });
         d.chrome(1242, 132, |d| {
-            d.btn(-333, -18, 87, 36, "Generar", ("new", 0), SUB);
-            d.btn(-238, -18, 140, 36, "MIDI / MusicXML", ("music", 0), SUB);
-            d.btn(-90, -18, 90, 36, "Imprimir", ("print", 0), SUB);
+            if !self.study.options {
+                d.action(
+                    -180,
+                    -18,
+                    180,
+                    36,
+                    '\u{e720}',
+                    "Con mi bajo",
+                    ("go", 11),
+                    DIM,
+                );
+                return;
+            }
+            d.action(-364, -18, 96, 36, '\u{e710}', "Generar", ("new", 0), DIM);
+            d.action(
+                -261,
+                -18,
+                148,
+                36,
+                '\0',
+                "MIDI / MusicXML",
+                ("music", 0),
+                DIM,
+            );
+            d.action(
+                -109,
+                -18,
+                109,
+                36,
+                '\u{e749}',
+                "Imprimir",
+                ("print", 0),
+                DIM,
+            );
         });
         staff(
             d,
@@ -1245,11 +1461,13 @@ impl App {
             pages[page],
         );
         self.transport(d, 416);
-        d.btn(
+        d.rect(257, 483, 985, 1, 0, EDGE);
+        d.action(
             257,
-            481,
-            224,
+            498,
+            201,
             45,
+            '\u{e8d6}',
             if self.drill.is_some() {
                 "Terminar lectura"
             } else {
@@ -1258,45 +1476,36 @@ impl App {
             ("drill", 0),
             LILAC,
         );
-        d.btn(
-            493,
-            481,
-            192,
-            45,
-            "Cuerda y traste",
-            ("tabs", 0),
-            on(self.tabs),
-        );
-        d.select(
-            697,
-            481,
-            257,
-            format!("Parte {} de {block}", page + 1),
-            "seek",
-        );
-        d.btn(
-            968,
-            481,
-            274,
-            45,
-            format!(
-                "Quiz · {}",
-                ["Todo el bajo", "Trastes 0–4", "Trastes 5–8", "Trastes 9–12"][self.study.reading]
-            ),
-            ("begin", 6),
-            SUB,
-        );
-        if self.drill.is_none() {
-            d.btn(
-                968,
-                530,
-                274,
-                35,
-                "Cambiar zona del quiz",
-                ("reading_range", 0),
-                SUB,
+        if block > 1 {
+            d.stepper(
+                482,
+                499,
+                222,
+                format!("Parte {} de {block}", page + 1),
+                "seek",
             );
         }
+        let zone =
+            ["Todo el bajo", "Trastes 0–4", "Trastes 5–8", "Trastes 9–12"][self.study.reading];
+        let choose_zone = self.study.options && self.drill.is_none();
+        if choose_zone {
+            d.action(
+                725,
+                498,
+                263,
+                45,
+                '\u{e9e9}',
+                &format!("Zona · {zone}"),
+                ("reading_range", 0),
+                DIM,
+            );
+        }
+        let quiz = if choose_zone {
+            "Iniciar quiz".into()
+        } else {
+            format!("Quiz · {zone}")
+        };
+        d.action(1002, 498, 240, 45, '\u{e8fd}', &quiz, ("begin", 6), FG);
         if let Some(i) = self.drill {
             d.t(
                 257,
@@ -1444,21 +1653,41 @@ impl App {
                             r.map(|a| a.label.clone())
                                 .unwrap_or_else(|| note(p, self.abc())),
                             15,
-                            if c == SUB { FG } else { INK },
+                            if c == SUB { FG } else { inverse() },
                         );
                     });
                 }
             }
         }
         d.btn(257, 647, 216, 49, "Tocar escala", ("line", 0), GREEN);
-        d.btn(487, 647, 211, 49, "Nota pedal", ("tone", 0), SUB);
-        d.btn(712, 647, 213, 49, "Cambiar bajo", ("go", 14), SUB);
-        d.btn(939, 647, 303, 49, "Guardar guía animada", ("gif", 0), LILAC);
-        d.btn(
+        d.action(492, 647, 183, 49, '\u{e8d6}', "Nota pedal", ("tone", 0), FG);
+        d.action(
+            821,
+            647,
+            177,
+            49,
+            '\u{e713}',
+            "Cambiar bajo",
+            ("go", 14),
+            DIM,
+        );
+        d.action(
+            1004,
+            647,
+            238,
+            49,
+            '\u{e74e}',
+            "Guardar guía animada",
+            ("gif", 0),
+            DIM,
+        );
+        d.rect(257, 709, 985, 1, 0, EDGE);
+        d.action(
             257,
-            715,
-            300,
+            716,
+            249,
             54,
+            '\u{e945}',
             if self.study.fret_target.is_some() {
                 "Cambiar nota"
             } else {
@@ -1478,7 +1707,7 @@ impl App {
         } else {
             "El verde señala la tónica. Pulsa un traste para escuchar la nota.".into()
         };
-        d.para(579, 715, 654, 69, text, 17, DIM);
+        d.para(527, 722, 705, 64, text, 17, DIM);
     }
     fn band_ui(&self, d: &mut Canvas) {
         let a = self.major();
@@ -1519,7 +1748,7 @@ impl App {
             let x = 283 + i as i32 % cols * w;
             let y = 195 + i as i32 / cols * h;
             let hi = self.playing("band") && (self.beat() / 4.) as usize == i;
-            let c = if hi { INK } else { FG };
+            let c = if hi { inverse() } else { FG };
             d.rect(x, y, w - 10, h - 10, 14, if hi { GREEN } else { SUB });
             d.t(x + 10, y + 6, w - 20, format!("{:02}", i + 1), 13, c, true);
             d.center(
@@ -1554,10 +1783,38 @@ impl App {
         } else {
             d.t(259, 498, 957, feel[4], 18, ICE, false)
         }
-        for (i, n) in ["Bajo guía", "Batería", "Teclas"].iter().enumerate() {
-            let x = 257 + i as i32 * 333;
-            d.t(x, 558, 311, n, 17, FG, true);
-            adjust(d, x, 591, 317, self.mix[i], "mix", i as i32 + 1)
+        if self.extra || self.study.band_training {
+            for (i, n) in ["Bajo guía", "Batería", "Teclas"].iter().enumerate() {
+                let x = 257 + i as i32 * 333;
+                d.t(x, 558, 311, n, 17, FG, true);
+                adjust(d, x, 591, 317, self.mix[i], "mix", i as i32 + 1);
+            }
+        } else {
+            d.label(257, 553, 900, 32, "Voces guía", 17, DIM, 600);
+            for i in 0..2 {
+                let g = crate::studio::guides(&a, i);
+                let x = 257 + i as i32 * 266;
+                let selected = self.study.practice_voice == i;
+                d.action(
+                    x,
+                    590,
+                    249,
+                    47,
+                    '\u{e768}',
+                    &format!(
+                        "{}  ·  {} {} {}",
+                        ["3–7–3", "7–3–7"][i],
+                        g[0].0,
+                        g[1].0,
+                        g[2].0
+                    ),
+                    ("voices", i as i32),
+                    if selected { ICE } else { DIM },
+                );
+                if selected {
+                    d.rect(x + 30, 635, 189, 2, 1, ICE);
+                }
+            }
         }
         d.btn(
             257,
@@ -1585,41 +1842,56 @@ impl App {
             d.btn(955, 677, 279, 55, "Salir del reto", ("end_band", 0), SUB);
             d.label(257,740,980,44,"Marca el 1 al volver. Retira la guía gradualmente. Al cerrar a tiempo se desbloquea el cambio de tono.",16,DIM,500);
         } else {
-            for i in 0..2 {
-                let g = crate::studio::guides(&a, i);
-                d.btn(
-                    550 + i as i32 * 221,
-                    678,
-                    211,
-                    55,
-                    format!(
-                        "{}  ·  {} {} {}",
-                        ["3–7–3", "7–3–7"][i],
-                        g[0].0,
-                        g[1].0,
-                        g[2].0
-                    ),
-                    ("voices", i as i32),
-                    if self.study.practice_voice == i {
-                        ICE
-                    } else {
-                        SUB
-                    },
-                );
-            }
-            d.btn(
-                995,
+            d.action(
+                551,
                 678,
-                247,
+                222,
                 55,
+                '\u{e9e9}',
+                if self.extra {
+                    "Voces guía"
+                } else {
+                    "Ajustar mezcla"
+                },
+                ("extra", 0),
+                FG,
+            );
+            d.action(
+                1010,
+                678,
+                232,
+                55,
+                '\u{e945}',
                 "Reto · menos bajo",
                 ("fade_band", 0),
                 LILAC,
             );
-            d.label(258,739,982,47,"Voces guía del ii–V–I mayor en el tono elegido. Escucha ambas líneas antes de retirar el bajo.",17,DIM,500);
+            d.label(
+                258,
+                739,
+                982,
+                47,
+                if self.extra {
+                    "Usa − y + para equilibrar el bajo, la batería y las teclas."
+                } else {
+                    "Escucha las dos líneas del ii–V–I antes de retirar el bajo."
+                },
+                17,
+                DIM,
+                500,
+            );
         }
         if self.study.band_training {
-            d.btn(1004, 545, 232, 39, "Menos guía", ("fade_band", 0), LILAC);
+            d.action(
+                1052,
+                544,
+                190,
+                42,
+                '\u{e738}',
+                "Menos guía",
+                ("fade_band", 0),
+                LILAC,
+            );
         }
     }
     fn rhythm_ui(&self, d: &mut Canvas) {
@@ -1672,7 +1944,7 @@ impl App {
                     "·".into()
                 },
                 23,
-                if active || on { INK } else { DIM },
+                if active || on { inverse() } else { DIM },
             );
         }
         if playing {
@@ -1716,39 +1988,77 @@ impl App {
             self.take_details(d);
             return;
         }
-        let listening = self.mic.is_some();
+        let listening = self.live || self.mic.is_some();
         let slot = self.idx[12];
-        d.chrome(257, 132, |d| {
+        if self.live {
             d.label(
-                235,
-                -19,
-                340,
-                38,
-                if self.line.title.is_empty() {
+                257,
+                111,
+                985,
+                42,
+                if self.calibrating {
+                    "Calibración de entrada"
+                } else if self.line.title.is_empty() {
                     "Frase del curso"
                 } else {
                     &self.line.title
                 },
-                17,
+                19,
                 FG,
                 600,
             );
-        });
-        d.chrome(1242, 132, |d| {
-            d.btn(
-                -169,
-                -18,
-                169,
-                36,
-                if self.playing("line") {
-                    "Detener modelo"
-                } else {
-                    "Escuchar modelo"
-                },
-                ("line", 0),
-                GREEN,
-            );
-        });
+        } else {
+            d.chrome(257, 132, |d| {
+                d.label(
+                    235,
+                    -19,
+                    exercise_room(d, 235, 355).clamp(140, 375),
+                    38,
+                    if self.line.title.is_empty() {
+                        "Frase del curso"
+                    } else {
+                        &self.line.title
+                    },
+                    17,
+                    FG,
+                    600,
+                );
+            });
+            d.chrome(1242, 132, |d| {
+                d.action(
+                    -355,
+                    -18,
+                    185,
+                    36,
+                    if self.playing("line") {
+                        '\u{e71a}'
+                    } else {
+                        '\u{e768}'
+                    },
+                    if self.playing("line") {
+                        "Detener modelo"
+                    } else {
+                        "Escuchar modelo"
+                    },
+                    if self.playing("line") {
+                        ("stop", 0)
+                    } else {
+                        ("line", 0)
+                    },
+                    FG,
+                );
+                d.action(
+                    -157,
+                    -18,
+                    157,
+                    36,
+                    '\u{e916}',
+                    "Con entrada",
+                    ("line", 1),
+                    DIM,
+                );
+            });
+        }
         let (annotated, start) = self.annotated();
         staff(
             d,
@@ -1764,30 +2074,47 @@ impl App {
             self.strings(),
             start,
         );
-        d.select(
-            257,
-            357,
-            495,
-            self.devices
-                .get(self.idx[11])
-                .map(String::as_str)
-                .unwrap_or("Predeterminado"),
-            "device",
-        );
-        d.btn(
-            770,
-            357,
-            215,
-            42,
-            if listening {
-                "Desconectar"
-            } else {
-                "Activar afinador"
-            },
-            ("tune", 0),
-            on(listening),
-        );
-        d.btn(1000, 357, 242, 42, "Con entrada", ("line", 1), SUB);
+        d.label(259, 357, 94, 42, "Entrada", 16, DIM, 600);
+        if self.live {
+            d.label(
+                360,
+                357,
+                865,
+                42,
+                self.devices
+                    .get(self.idx[11])
+                    .map(String::as_str)
+                    .unwrap_or("Predeterminado"),
+                16,
+                FG,
+                500,
+            );
+        } else {
+            d.select(
+                360,
+                357,
+                581,
+                self.devices
+                    .get(self.idx[11])
+                    .map(String::as_str)
+                    .unwrap_or("Predeterminado"),
+                "device",
+            );
+            d.action(
+                994,
+                357,
+                248,
+                42,
+                '\u{e9d9}',
+                if listening {
+                    "Desconectar"
+                } else {
+                    "Activar afinador"
+                },
+                ("tune", 0),
+                if listening { GREEN } else { FG },
+            );
+        }
         d.card(257, 417, 985, 142);
         let (m, cents) = self.pitch.unwrap_or((0, 0.));
         let c = if cents.abs() < 5. { GREEN } else { SUN };
@@ -1873,30 +2200,90 @@ impl App {
             18,
             FG,
         );
-        for i in 0..2 {
-            d.btn(
-                257 + i * 135,
+        // Keep both takes in one tab group and recording apart from export.
+        if self.live {
+            d.label(
+                259,
                 577,
-                124,
-                45,
-                format!("Toma {}", if i == 0 { "A" } else { "B" }),
-                ("slot", i),
-                on(slot == i as usize),
-            )
+                246,
+                46,
+                if self.calibrating {
+                    "Calibrando…"
+                } else if slot == 0 {
+                    "Grabando toma A"
+                } else {
+                    "Grabando toma B"
+                },
+                18,
+                FG,
+                600,
+            );
+        } else {
+            d.rect(257, 577, 246, 46, 10, PANEL);
+            for i in 0..2 {
+                let x = 260 + i * 122;
+                let selected = slot == i as usize;
+                if selected {
+                    d.rect(x, 580, 118, 40, 8, SUB);
+                }
+                d.action(
+                    x,
+                    580,
+                    118,
+                    40,
+                    '\0',
+                    if i == 0 { "Toma A" } else { "Toma B" },
+                    ("slot", i),
+                    if selected { FG } else { DIM },
+                );
+                if selected {
+                    d.rect(x + 32, 618, 54, 2, 1, ICE);
+                }
+            }
         }
         d.btn(
-            529,
+            527,
             577,
-            183,
-            45,
+            180,
+            46,
             if listening { "Detener" } else { "Grabar" },
             ("rec", 0),
             RED,
         );
-        d.btn(725, 577, 182, 45, "Reproducir", ("take", 0), SUB);
-        d.btn(922, 577, 141, 45, "Bucle", ("repeat", 0), on(self.repeat));
-        d.btn(1077, 577, 165, 45, "Guardar WAV", ("wav", 0), SUB);
-        let data = &self.takes[slot];
+        let data: &[i16] = if self.live { &[] } else { &self.takes[slot] };
+        if !data.is_empty() && !listening {
+            let playing = self.playing("take");
+            d.action(
+                736,
+                577,
+                184,
+                46,
+                if playing { '\u{e71a}' } else { '\u{e768}' },
+                if playing {
+                    "Detener toma"
+                } else {
+                    "Reproducir"
+                },
+                ("take", 0),
+                FG,
+            );
+        }
+        if !listening {
+            d.action(
+                987,
+                577,
+                255,
+                46,
+                if self.extra { '\u{e73e}' } else { '\u{e9e9}' },
+                if self.extra {
+                    "Listo"
+                } else {
+                    "Opciones de audio"
+                },
+                ("extra", 0),
+                if self.extra { GREEN } else { DIM },
+            );
+        }
         d.rect(257, 639, 985, 61, 15, PANEL);
         if !data.is_empty() {
             for (i, s) in data.chunks(data.len().div_ceil(300)).enumerate() {
@@ -1909,7 +2296,15 @@ impl App {
                 644,
                 957,
                 50,
-                "Usa auriculares. Pulsa Grabar y entra después de un compás de clics.",
+                if self.live {
+                    if self.calibrating {
+                        "Toca La al aire con cada clic."
+                    } else {
+                        "Sigue la partitura. Pulsa Detener al terminar."
+                    }
+                } else {
+                    "Usa auriculares. Pulsa Grabar y entra después de un compás de clics."
+                },
                 17,
                 DIM,
             )
@@ -1937,18 +2332,81 @@ impl App {
             ICE,
             600,
         );
-        d.btn(257, 743, 220, 39, "Calibrar · 8 negras", ("cal", 0), LILAC);
-        d.btn(
-            489,
-            743,
-            228,
-            39,
-            format!("Restablecer · {} ms", self.p["lab"]["cal"].n()),
-            ("clearcal", 0),
-            SUB,
-        );
-        d.btn(731, 743, 245, 39, "Detalles A/B", ("details", 0), ICE);
-        d.btn(988, 743, 254, 39, "Guardar todo", ("save_all", 0), SUB);
+        if self.extra && !listening {
+            d.rect(257, 738, 985, 1, 0, EDGE);
+            d.action(
+                257,
+                744,
+                192,
+                40,
+                '\u{e916}',
+                "Calibrar · 8 notas",
+                ("cal", 0),
+                DIM,
+            );
+            let delay = self.p["lab"]["cal"].n();
+            if delay != 0 || self.vault.spread != 0 {
+                d.action(
+                    453,
+                    744,
+                    203,
+                    40,
+                    '\u{e777}',
+                    &format!("Restablecer · {delay} ms"),
+                    ("clearcal", 0),
+                    DIM,
+                );
+            }
+            d.toggle(662, 744, 110, 40, "Bucle", ("repeat", 0), self.repeat);
+            d.action(
+                780,
+                744,
+                144,
+                40,
+                '\u{e9d2}',
+                "Detalles A/B",
+                ("details", 0),
+                ICE,
+            );
+            if !data.is_empty() {
+                d.action(
+                    931,
+                    744,
+                    147,
+                    40,
+                    '\u{e74e}',
+                    "Guardar WAV",
+                    ("wav", 0),
+                    DIM,
+                );
+            }
+            if self.pending() {
+                d.action(
+                    1082,
+                    744,
+                    160,
+                    40,
+                    '\u{e74e}',
+                    "Guardar todo",
+                    ("save_all", 0),
+                    DIM,
+                );
+            }
+        } else if !listening && !data.is_empty() {
+            d.action(257, 744, 215, 40, '\u{e74e}', "Guardar WAV", ("wav", 0), FG);
+            if !self.takes[1 - slot].is_empty() {
+                d.action(
+                    1037,
+                    744,
+                    205,
+                    40,
+                    '\u{e9d2}',
+                    "Comparar A y B",
+                    ("details", 0),
+                    ICE,
+                );
+            }
+        }
     }
     fn selector(&self, d: &mut Canvas) {
         let open = self.menu.is_some();
@@ -2022,10 +2480,28 @@ impl App {
             DIM,
             false,
         );
-        d.t(257, 525, 468, "Control por pedal MIDI", 24, FG, true);
+        d.rect(257, 516, 985, 1, 0, EDGE);
+        d.action(
+            257,
+            531,
+            331,
+            46,
+            '\u{e9e9}',
+            if self.extra {
+                "Ocultar control MIDI"
+            } else {
+                "Configurar pedal MIDI"
+            },
+            ("extra", 0),
+            if self.midi.is_some() { GREEN } else { FG },
+        );
+        if !self.extra {
+            d.para(270,596,891,116,if self.midi.is_some() {"Pedal conectado. Puedes controlar la reproducción sin soltar el bajo."}else{"Si tienes una pedalera, puedes asignarle la reproducción, el metrónomo y la parada."},18,DIM);
+            return;
+        }
         d.select(
             721,
-            516,
+            533,
             256,
             if self.midi_count == 0 {
                 "Sin entradas".into()
@@ -2036,7 +2512,7 @@ impl App {
         );
         d.btn(
             993,
-            516,
+            533,
             249,
             42,
             if self.midi.is_some() {
@@ -2086,29 +2562,42 @@ impl App {
         {
             d.t(285, 141 + i as i32 * 67, 409, l, 19, FG, true)
         }
+        d.rect(766, 134, 441, 42, 10, BG);
         for i in 0..3 {
-            d.btn(
-                766 + i * 151,
-                134,
-                139,
-                42,
-                format!("{}", i + 4),
+            let x = 769 + i * 146;
+            let current = self.strings() == i + 4;
+            if current {
+                d.rect(x, 137, 143, 36, 8, SUB);
+            }
+            d.action(
+                x,
+                137,
+                143,
+                36,
+                '\0',
+                &(i + 4).to_string(),
                 ("strings", i + 4),
-                on(self.strings() == i + 4),
-            )
+                if current { GREEN } else { DIM },
+            );
+            *d.labels.last_mut().unwrap() = format!(
+                "{} cuerdas{}",
+                i + 4,
+                if current { ", selección actual" } else { "" }
+            );
         }
-        d.btn(
+        d.action(
             766,
             201,
             441,
             42,
+            '\u{e8ab}',
             if self.abc() {
                 "C   D   E   F   G   A   B"
             } else {
                 "Do   Re   Mi   Fa   Sol   La   Si"
             },
             ("language", 0),
-            SUB,
+            FG,
         );
         d.select(766, 268, 441, format!("{} %", self.p["volume"].n()), "vol");
         d.select(
@@ -2118,7 +2607,7 @@ impl App {
             format!("{} minutos", self.p["goal"].n()),
             "goal",
         );
-        d.btn(
+        d.toggle(
             766,
             402,
             441,
@@ -2129,27 +2618,74 @@ impl App {
                 "Desactivado"
             },
             ("reduce", 0),
-            on(self.p["reduce"].yes()),
+            self.p["reduce"].yes(),
+        );
+        *d.labels.last_mut().unwrap() = format!(
+            "Reducir movimiento, {}",
+            if self.p["reduce"].yes() {
+                "activado"
+            } else {
+                "desactivado"
+            }
         );
         self.update_controls(d);
-        d.btn(
+        d.toggle(
             257,
-            638,
-            449,
+            646,
+            369,
             46,
-            if self.vault.recover {
-                "Recuperación de tomas · Activa"
-            } else {
-                "Recuperación de tomas · Apagada"
-            },
+            "Recuperación de tomas",
             ("recover", 0),
-            if self.vault.recover { GREEN } else { SUB },
+            self.vault.recover,
         );
-        d.para(724,635,504,73,"Si la activas, Pulso guarda copias de audio solo en este PC. Desactivarla conserva las copias existentes.",16,DIM);
-        d.btn(1065, 725, 177, 50, "Audio", ("go", 11), SUB);
-        d.btn(257, 725, 272, 50, "Importar progreso", ("import", 0), LILAC);
-        d.btn(544, 725, 265, 50, "Exportar copia", ("export", 0), SUB);
-        d.btn(825, 725, 225, 50, "Licencia MIT", ("license", 0), SUB);
+        d.para(643,645,581,62,"Al activarla se guardan copias de audio en este PC. Al desactivarla se conservan las copias existentes.",16,DIM);
+        d.rect(257, 717, 985, 1, 0, EDGE);
+        d.action(
+            257,
+            731,
+            262,
+            48,
+            if self.extra { '\u{e73e}' } else { '\u{e8b7}' },
+            if self.extra {
+                "Listo"
+            } else {
+                "Archivos y licencia"
+            },
+            ("extra", 0),
+            FG,
+        );
+        if self.extra {
+            d.action(
+                538,
+                731,
+                243,
+                48,
+                '\u{e8e5}',
+                "Importar progreso",
+                ("import", 0),
+                DIM,
+            );
+            d.action(
+                790,
+                731,
+                228,
+                48,
+                '\u{e74e}',
+                "Exportar copia",
+                ("export", 0),
+                DIM,
+            );
+            d.action(
+                1033,
+                731,
+                209,
+                48,
+                '\u{e8a5}',
+                "Licencia MIT",
+                ("license", 0),
+                DIM,
+            );
+        }
     }
     fn progress_ui(&self, d: &mut Canvas) {
         let done = self.p["done"].count();
@@ -2325,22 +2861,41 @@ impl App {
             if due == 0 { ("begin", 3) } else { ("begin", 5) },
             GREEN,
         );
-        d.btn(580, 681, 319, 54, "Exportar métricas", ("metrics", 0), SUB);
+        d.action(
+            726,
+            681,
+            236,
+            54,
+            '\u{e9d2}',
+            "Exportar métricas",
+            ("metrics", 0),
+            DIM,
+        );
         if let Some(v) = self.p["attemptsV2"].arr().last() {
             let skill = v["skill"].n().to_string();
             let n = &self.p["skillCounts"][&skill];
             d.label(257,746,712,42,&format!("Última habilidad   ·   {} libres    {} asistidos    {} errores    {} fuera de tiempo",n["0"].n(),n["1"].n(),n["2"].n(),n["3"].n()),16,DIM,500);
         }
-        d.btn(
+        d.action(
             978,
             746,
             264,
             40,
+            '\u{e777}',
             "Revisar tarjetas antiguas",
             ("revalidate", 0),
-            SUB,
+            DIM,
         );
-        d.btn(914, 681, 328, 54, "Exportar progreso", ("export", 0), SUB)
+        d.action(
+            979,
+            681,
+            263,
+            54,
+            '\u{e74e}',
+            "Exportar progreso",
+            ("export", 0),
+            DIM,
+        )
     }
     fn round_ui(&self, d: &mut Canvas, r: &Round) {
         let q = &r.q;
@@ -2631,8 +3186,10 @@ impl App {
     }
 }
 fn adjust(d: &mut Canvas, x: i32, y: i32, w: i32, v: i32, k: &'static str, j: i32) {
-    d.btn(x, y, 45, 42, "−", (k, -j), SUB);
+    d.action(x, y, 45, 42, '\0', "−", (k, -j), FG);
+    *d.labels.last_mut().unwrap() = "Disminuir".into();
     d.center(x + 56, y, w - 112, 26, format!("{v} %"), 16, FG);
     d.bar(x + 58, y + 32, w - 116, v as f32 / 100., GREEN);
-    d.btn(x + w - 45, y, 45, 42, "+", (k, j), SUB)
+    d.action(x + w - 45, y, 45, 42, '\0', "+", (k, j), FG);
+    *d.labels.last_mut().unwrap() = "Aumentar".into();
 }

@@ -36,6 +36,7 @@ pub const DATES: [i32; 5] = [1, 3, 7, 14, 30];
 #[derive(Default)]
 pub struct Round {
     pub assisted: bool,
+    pub exposure_ended: bool,
     pub mental: bool,
     pub free: usize,
     pub stimuli: Vec<String>,
@@ -67,6 +68,9 @@ pub struct App {
     pub c: Course,
     pub p: V,
     pub page: usize,
+    pub explore: bool,
+    pub finder: crate::finder::Finder,
+    pub extra: bool,
     pub large: Option<usize>,
     pub focus_return: Option<Act>,
     pub page_entered: Instant,
@@ -175,11 +179,15 @@ impl App {
             })
             .take(24)
             .collect();
+        let c = Course::new();
         Self {
-            c: Course::new(),
+            finder: crate::finder::Finder::new(&c),
+            c,
             update: Default::default(),
             p,
             page: 0,
+            explore: false,
+            extra: false,
             large: None,
             focus_return: None,
             page_entered: now,
@@ -353,12 +361,16 @@ impl App {
         }
     }
     pub fn go(&mut self, i: usize) {
+        self.finder.open = false;
         if self.page == 1 {
             self.remember_position();
         }
         self.large = None;
         self.exit_games();
+        self.explore = false;
+        self.extra = false;
         self.study.stand = false;
+        self.study.options = false;
         self.study.selected = None;
         self.study.fret_target = None;
         self.study.band_training = false;
@@ -399,7 +411,7 @@ impl App {
         }
         if i == 11 {
             self.devices = Mic::devices();
-            self.idx[11] %= self.devices.len();
+            self.idx[11] %= self.devices.len().max(1);
             self.switch_bank();
             self.device_settings();
         }
@@ -656,8 +668,8 @@ impl App {
         }
     }
     pub fn tick(&mut self) -> bool {
-        let mut dirty =
-            self.entry.elapsed().as_millis() < 550 || self.hover.elapsed().as_millis() < 540;
+        let mut dirty = !self.p["reduce"].yes()
+            && (self.entry.elapsed().as_millis() < 550 || self.hover.elapsed().as_millis() < 540);
         match self.monitor.poll() {
             Ok(changed) => dirty |= changed,
             Err(problem) => {
@@ -713,12 +725,30 @@ impl App {
         dirty |= self.coach_tick();
         let playing = self.play.is_some() || self.live;
         self.study.track(playing);
-        if let Some(r) = &self.quiz {
-            if !r.finished && r.answer.is_none() {
+        // An untimed question can sit for minutes. Repaint only when the
+        // exposure ends, or while the countdown actually moves.
+        if self
+            .quiz
+            .as_ref()
+            .is_some_and(|r| r.kind == 0 && !r.finished && r.answer.is_none())
+        {
+            let elapsed = self.elapsed_ms();
+            let limit = LIMIT[self.idx[19]];
+            let flash = FLASH[self.idx[20]];
+            let r = self.quiz.as_mut().unwrap();
+            if flash > 0
+                && !r.exposure_ended
+                && !r.assisted
+                && r.q.audio.is_empty()
+                && elapsed >= flash
+            {
+                r.exposure_ended = true;
                 dirty = true;
-                let limit = LIMIT[self.idx[19]];
-                if r.kind == 0 && !r.mental && limit > 0 && self.elapsed_ms() >= limit {
-                    self.answer(-1)
+            }
+            if !r.mental && limit > 0 {
+                dirty = true;
+                if elapsed >= limit {
+                    self.answer(-1);
                 }
             }
         }
@@ -875,6 +905,9 @@ impl App {
         }
     }
     pub fn begin(&mut self, k: i32) {
+        self.explore = false;
+        self.extra = false;
+        self.study.options = false;
         self.end_follow();
         self.coach.clear();
         self.stop();
@@ -991,6 +1024,7 @@ impl App {
         };
         let r = self.quiz.as_mut().unwrap();
         r.assisted = false;
+        r.exposure_ended = false;
         r.mental = r.kind == 0 && self.p["mental"].yes();
         if r.retry.is_some_and(|v| v.0 <= r.i) {
             r.retry = None;
@@ -1336,12 +1370,80 @@ impl App {
         if self.update.busy {
             return;
         }
+        if matches!(
+            k,
+            "find"
+                | "find_exit"
+                | "find_open"
+                | "find_top"
+                | "find_clear"
+                | "find_mode"
+                | "find_pick"
+                | "find_save"
+                | "find_page"
+                | "find_all"
+        ) {
+            self.finder_action(a);
+            return;
+        }
+        if k == "theme" {
+            self.p["dark"] = (!self.p["dark"].yes()).into();
+            self.persist();
+            self.focus_return = Some(a);
+            return;
+        }
         if !matches!(k, "update" | "updates" | "shield") {
             self.update.notice = false;
         }
-        if self.live && matches!(k, "tempo" | "line" | "metro" | "vol" | "cal" | "clearcal") {
-            self.say("Detén la captura antes de cambiar el modelo o el tempo.");
+        if self.live
+            && matches!(
+                k,
+                "tempo"
+                    | "line"
+                    | "metro"
+                    | "vol"
+                    | "cal"
+                    | "clearcal"
+                    | "slot"
+                    | "device"
+                    | "menu"
+                    | "choose"
+                    | "tune"
+            )
+        {
+            self.say("Detén la grabación antes de cambiar los ajustes.");
             return;
+        }
+        if k == "explore" {
+            self.explore = !self.explore;
+            return;
+        }
+        if k == "extra" {
+            if self.page == 12 && self.extra {
+                self.learn = None;
+            }
+            if self.page == 2 {
+                self.study.options = false;
+            }
+            self.extra = !self.extra;
+            return;
+        }
+        if matches!(
+            k,
+            "back"
+                | "details"
+                | "tools"
+                | "game"
+                | "g_hub"
+                | "begin"
+                | "stand"
+                | "rec"
+                | "cal"
+                | "take"
+                | "options"
+                | "tune"
+        ) {
+            self.extra = false;
         }
         if self.recall_action(k) {
             return;
@@ -1824,7 +1926,7 @@ impl App {
             self.persist();
             return;
         }
-        for (i, a) in [("line", 1), ("metro", 0), ("back", 0)]
+        for (i, a) in [("line", 1), ("metro", 0), ("stop", 0)]
             .into_iter()
             .enumerate()
         {

@@ -25,6 +25,7 @@ pub struct Study {
     pub key: i32,
     pub variant: bool,
     pub panel: bool,
+    pub options: bool,
     pub help: usize,
     pub selected: Option<usize>,
     pub stand: bool,
@@ -58,6 +59,7 @@ impl Study {
         self.key = 0;
         self.variant = false;
         self.panel = false;
+        self.options = false;
         self.help = 0;
         self.selected = None;
         self.stand = false;
@@ -349,6 +351,20 @@ impl App {
     }
     pub fn study_action(&mut self, (id, z): Act) -> bool {
         self.study.touch();
+        if id == "options"
+            && matches!(self.page, 1 | 2 | 5)
+            && self.quiz.is_none()
+            && self.game.is_none()
+        {
+            self.study.options = !self.study.options;
+            return true;
+        }
+        if matches!(
+            id,
+            "tools" | "stand" | "g_hub" | "back" | "piece" | "school" | "block" | "coach_hx"
+        ) {
+            self.study.options = false;
+        }
         if self.studio_action(id, z) {
             return true;
         }
@@ -597,60 +613,71 @@ impl App {
             self.stand_ui(d);
             return;
         }
-        d.select(257, 99, 355, r[0], "chapter");
-        d.select(622, 99, 247, format!("Lección {} de 24", i + 1), "lesson");
-        d.btn(
-            879,
-            99,
-            163,
-            42,
-            if self.study.panel { "Volver" } else { "Taller" },
-            ("tools", 0),
-            if self.study.panel { LILAC } else { SUB },
-        );
-        d.btn(1052, 99, 190, 42, "Quiz de lección", ("begin", 1), SUB);
-        d.label(257, 148, 536, 53, r[1], 28, FG, 700);
-        if !self.study.panel {
-            d.btn(806, 153, 183, 42, "Modo atril", ("stand", 0), SUB);
-        }
-        if self.study.help > 0 && !self.study.panel {
-            d.btn(
-                1002,
-                153,
-                240,
-                42,
-                if self.study.reveal {
-                    "Ocultar pista"
-                } else {
-                    "Ver una pista"
-                },
-                ("hint_once", 0),
-                SUN,
+        if self.study.panel || self.study.options {
+            d.stepper(257, 96, 284, r[0], "chapter");
+            d.rect(549, 108, 1, 18, 0, EDGE);
+            d.stepper(
+                558,
+                96,
+                215,
+                format!("Lección {} de {}", i + 1, self.c.route.len()),
+                "lesson",
             );
-        } else if i < 4 {
-            d.btn(1002, 153, 240, 42, "Jugar  ·  5 retos", ("g_hub", 0), SUB);
         } else {
-            d.btn(
-                1002,
-                153,
-                240,
-                42,
-                "Grabar esta lección",
-                ("route_record", 0),
-                SUB,
+            d.stepper(
+                257,
+                96,
+                396,
+                format!("{}   ·   {} de {}", r[0], i + 1, self.c.route.len()),
+                "lesson",
             );
         }
+        if self.study.panel {
+            if i < 4 {
+                d.action(784, 96, 140, 42, '\u{e7fc}', "Juegos", ("g_hub", 0), DIM);
+            }
+            d.action(
+                929,
+                96,
+                143,
+                42,
+                '\u{e8fd}',
+                "Hacer quiz",
+                ("begin", 1),
+                DIM,
+            );
+            d.action(1081, 96, 161, 42, '\u{e72b}', "Volver", ("tools", 0), GREEN);
+        } else {
+            d.action(1096, 96, 146, 42, '\u{e90f}', "Taller", ("tools", 0), DIM);
+            if self.study.help > 0 {
+                d.action(
+                    878,
+                    96,
+                    194,
+                    42,
+                    '\u{ea80}',
+                    if self.study.reveal {
+                        "Ocultar pista"
+                    } else {
+                        "Ver una pista"
+                    },
+                    ("hint_once", 0),
+                    SUN,
+                );
+            }
+        }
+        d.label(257, 143, 985, 54, r[1], 31, FG, 700);
         if self.study.panel {
             self.workshop(d, i);
             return;
         }
-        d.card(257, 208, 985, 154);
-        d.para(276, 222, 459, 131, r[3], 17, FG);
-        d.rect(749, 225, 1, 119, 0, EDGE);
+        d.rect(257, 205, 985, 151, 14, PANEL);
+        d.para(277, 220, 455, 131, r[3], 17, FG);
+        d.rect(749, 224, 1, 112, 0, EDGE);
         if let Some(k) = self.study.selected.filter(|&k| k < l.notes.len()) {
             self.position_ui(d, k);
         } else {
-            d.para(764, 222, 464, 131, self.goal_text(i, r[4]), 17, ICE);
+            d.para(770, 220, 456, 131, self.goal_text(i, r[4]), 17, ICE);
         }
         let pages = l.pages();
         let selected = self.note_index();
@@ -684,7 +711,7 @@ impl App {
         };
         d.label(
             260,
-            368,
+            360,
             435,
             39,
             &status,
@@ -701,103 +728,64 @@ impl App {
         };
         for j in 0..4 {
             let hot = pulse.is_some_and(|p| p.rem_euclid(4) == j);
-            let x = 706 + j * 45;
-            d.rect(
-                x,
-                373,
-                37,
-                29,
-                9,
-                if hot {
-                    if b < 0. && running {
-                        SUN
-                    } else {
-                        GREEN
-                    }
-                } else {
-                    SUB
-                },
-            );
+            let x = 692 + j * 38;
+            if hot {
+                d.dot(x, 380, 29, 29, if b < 0. && running { SUN } else { GREEN });
+            }
             d.center(
-                x,
-                373,
-                37,
-                29,
+                x - 17,
+                363,
+                34,
+                34,
                 (j + 1).to_string(),
                 16,
                 if hot { INK } else { DIM },
             );
         }
         if pages.len() > 1 {
-            d.btn(950, 370, 49, 34, "‹", ("route_page", -1), SUB);
-            d.center(
-                1000,
-                370,
-                190,
-                34,
+            d.stepper(
+                995,
+                359,
+                247,
                 format!("Vista {} de {}", page + 1, pages.len()),
+                "route_page",
+            );
+        } else {
+            d.center(
+                1020,
+                360,
+                222,
+                39,
+                ["Acento en 1", "Acentos en 2 y 4", "Solo 2 y 4"][self.accent() as usize],
                 16,
                 DIM,
             );
-            d.btn(1192, 370, 50, 34, "›", ("route_page", 1), SUB);
+        }
+        self.lesson_score(d, 257, 403, 985, 189, pages[page], selected);
+        self.transport(d, 606);
+        if self.study.options && self.coach.follow.is_none() {
+            d.rect(257, 668, 985, 112, 14, PANEL);
+            d.label(280, 676, 710, 28, "Practicar la lección", 16, DIM, 600);
+            let mut commands = vec![
+                ('\u{e7f6}', "Seguir con HX", ("coach_hx", 0)),
+                ('\u{e720}', "Mis tomas", ("route_record", 0)),
+                ('\u{e740}', "Modo atril", ("stand", 0)),
+                ('\u{e8fd}', "Hacer quiz", ("begin", 1)),
+            ];
+            if i < 4 {
+                commands.insert(3, ('\u{e7fc}', "5 juegos", ("g_hub", 0)));
+            }
+            let width = 957 / commands.len() as i32;
+            for (j, (icon, name, action)) in commands.into_iter().enumerate() {
+                let x = 272 + j as i32 * width;
+                d.action(x, 711, width - 6, 50, icon, name, action, FG);
+                if j > 0 {
+                    d.rect(x - 3, 725, 1, 22, 0, EDGE);
+                }
+            }
         } else {
-            d.center(
-                923,
-                370,
-                318,
-                34,
-                ["Acento en 1", "Acentos en 2 y 4", "Solo 2 y 4"][self.accent() as usize],
-                16,
-                ICE,
-            );
+            self.lesson_coach(d, r[5]);
         }
-        self.lesson_score(d, 257, 412, 985, 178, pages[page], selected);
-        let repeat = self.repeat;
-        for (x, w, label, act, c) in [
-            (
-                257,
-                153,
-                if running {
-                    "Detener"
-                } else if self.study.context.is_some() {
-                    "Compás entero"
-                } else {
-                    "Un compás"
-                },
-                if running {
-                    ("stop", 0)
-                } else {
-                    ("full_bar", 0)
-                },
-                if running { SUN } else { SUB },
-            ),
-            (420, 191, "Con entrada", ("line", 1), SUB),
-            (
-                621,
-                99,
-                "Clic",
-                ("click", 0),
-                if self.click { ICE } else { SUB },
-            ),
-            (
-                730,
-                126,
-                "Repetir",
-                ("repeat", 0),
-                if repeat { ICE } else { SUB },
-            ),
-            (
-                866,
-                179,
-                ["Pistas · Todas", "Solo trastes", "Sin pistas"][self.study.help],
-                ("mask", 0),
-                SUB,
-            ),
-            (1055, 187, "Mis tomas", ("route_record", 0), SUB),
-        ] {
-            d.btn(x, 603, w, 47, label, act, c);
-        }
-        self.lesson_coach(d, r[5]);
     }
     fn workshop(&self, d: &mut Canvas, i: usize) {
         let r = &self.p["skills"][&i.to_string()];
@@ -1015,34 +1003,50 @@ impl App {
                 d.btn(652, y, 290, 50, "Revisar de memoria", ("recall", 0), SUB);
             }
         }
-        d.btn(
+        d.action(
             257,
             550,
-            319,
+            249,
             53,
+            '\u{e916}',
             ["Acento en 1", "Acentos en 2 y 4", "Solo 2 y 4"][self.accent() as usize],
             ("accent", 0),
-            SUB,
+            FG,
         );
-        d.btn(590, 550, 319, 53, "Escuchar metrónomo", ("metro", 0), SUB);
-        d.btn(
-            923,
+        d.action(
+            519,
             550,
-            319,
+            296,
             53,
+            '\u{e768}',
+            if self.playing("metro") {
+                "Detener metrónomo"
+            } else {
+                "Escuchar metrónomo"
+            },
+            ("metro", 0),
+            FG,
+        );
+        d.action(
+            968,
+            550,
+            274,
+            53,
+            '\u{e720}',
             "Mis tomas A y B",
             ("route_record", 0),
-            GREEN,
+            FG,
         );
         d.card(257, 621, 985, 148);
-        d.btn(
+        d.action(
             898,
-            631,
+            632,
             321,
             40,
+            '\u{e8d6}',
             "Practicar dos notas",
             ("transition", 0),
-            SUB,
+            DIM,
         );
         d.label(
             281,
@@ -1065,7 +1069,7 @@ impl App {
             52,
             "Aislar pulso difícil",
             ("isolate", 0),
-            ICE,
+            SUB,
         );
     }
 }

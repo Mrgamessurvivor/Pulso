@@ -21,12 +21,39 @@ impl State {
                     )
                 })
                 .unwrap_or_default(),
+            "explore" if a.explore => "Volver al menú principal".into(),
+            "explore" => "Explorar las demás secciones".into(),
+            "extra" if a.extra => match a.page {
+                2 => "Cerrar registro de práctica",
+                4 => "Cerrar ajustes de la ronda",
+                8 => "Ver voces guía",
+                11 => "Cerrar opciones de audio",
+                12 => "Cerrar configuración del pedal MIDI",
+                14 => "Cerrar archivos y licencia",
+                _ => "Cerrar opciones",
+            }
+            .into(),
             "monitor" => format!("Oír bajo, {}", on(a.monitor.active())),
             "metro" => format!("Metrónomo, {}", on(a.playing("metro"))),
             "mask" if a.page == 1 => format!(
                 "Pistas, {}",
                 ["nombres y trastes", "solo trastes", "ocultas"][a.study.help]
             ),
+            "options" if a.study.options => "Cerrar opciones de práctica".into(),
+            "options" => format!(
+                "Opciones de práctica, clic {}, repetir {}",
+                on(a.click),
+                on(a.repeat)
+            ),
+            "mix" | "fx" => {
+                let j = z.unsigned_abs() as usize - 1;
+                let (name, level) = if cmd == "mix" {
+                    (["bajo guía", "batería", "teclas"][j], a.mix[j])
+                } else {
+                    (["compresión", "chorus", "eco"][j], a.fx[j])
+                };
+                format!("{value} {name}, {level} %")
+            }
             "stand" => format!("Modo atril, {}", on(a.study.stand)),
             "tools" if a.study.panel => "Taller, abierto, volver a la partitura".into(),
             "hint_once" => format!("Pista de una nota, {}", on(a.study.reveal)),

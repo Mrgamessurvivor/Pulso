@@ -9,7 +9,7 @@
 </blockquote>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.2.0"><img alt="Versión 4.2.0" src="https://img.shields.io/badge/versi%C3%B3n-v4.2.0-c4fa68?style=flat-square"></a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.3.0"><img alt="Versión 4.3.0" src="https://img.shields.io/badge/versi%C3%B3n-v4.3.0-006edc?style=flat-square"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml"><img alt="Compilación y pruebas de Windows" src="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/blob/main/LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-7eddbc?style=flat-square"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-6cbaef?style=flat-square">
@@ -26,8 +26,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.2.0/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
-  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.2.0/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.2.0/SHA256SUMS.txt">Verificar archivos</a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.0/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
+  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.0/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.0/Pulso.html">Descargar edición web</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.0/SHA256SUMS.txt">Verificar archivos</a>
 </p>
 
 <p align="center">
@@ -35,7 +35,24 @@
   <br><sub>Panel diario generado por <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/panel.yml">GitHub Actions</a> con datos del repositorio.</sub>
 </p>
 
-## Novedades de 4.2.0
+## Novedades de 4.3.0
+
+**Elige qué practicar sin recorrer los menús.** En Windows, pulsa **Ctrl + K** o abre la lupa. Escribe `leccion 03`, `A-012` o un tema como `armaduras`. Puedes buscar entre 24 lecciones, 240 prácticas y 16 secciones. Pulsa **Enter** para abrir el primer resultado o **Esc** para volver.
+
+**Arma tu sesión.** Marca las lecciones y los ejercicios con **+** y pulsa **Guardar en Mi práctica**. Al volver a la lupa, abre **Mi práctica** para retomar la lista. Puedes quitar ejercicios de la lista sin borrar tu progreso.
+
+**Más espacio para tocar.** El inicio da prioridad a continuar la ruta. Los controles secundarios quedan en **Opciones** y **Explorar**. Elige el tema claro u oscuro junto a la lupa. Pulso recuerda tu elección.
+
+<p align="center">
+  <img src="./native/docs/ruta430.png" alt="Mi ruta en tema claro con la partitura de Las cuerdas al aire" width="48%">
+  <img src="./native/docs/buscar430.png" alt="Buscar en Pulso y abrir Mi práctica" width="48%">
+</p>
+
+**[Pulso.html](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.0/Pulso.html)** reúne la edición web en un archivo que puedes abrir sin conexión. Se adapta a pantallas pequeñas. El navegador y la aplicación de Windows guardan el progreso por separado. Exporta una copia JSON antes de cambiar de navegador, equipo o archivo.
+
+Para generar el archivo desde la raíz del repositorio, ejecuta `node local/build.cjs Pulso.html` con Node.js 22 o posterior. Para practicar en [localhost](http://localhost:4173), ejecuta `node local/server.cjs`. Las fuentes locales Inter se distribuyen con [SIL OFL](local/OFL-Inter.txt).
+
+## También en 4.2.0
 
 **Mi ruta** tiene una sola acción principal para empezar. Pulsa una nota para oírla y ver su posición. Usa **Modo atril** para ampliar la partitura y **Esc** para volver. El contador separa la entrada, el compás, el pulso y el total. En **Taller** puedes repetir el pulso difícil con sus vecinos.
 
@@ -43,9 +60,7 @@
 
 **Mis tomas** compara los ataques que ambas interpretaciones tienen en común. Ante el silencio indica «Sin medida». Las notas muy cortas conservan la medición del ritmo y una orientación de altura cuando hay suficiente señal. **F7** muestra botones grandes y **F6** abre el menú de Windows.
 
-![Posición y partitura de la primera lección](native/docs/posicion420.png)
-
-[Estudio y comprobaciones de las 48 mejoras](native/VALIDACION-420.md) · [Notas de la versión](native/RELEASE.md) · [Icono para Windows](native/assets/pulso.ico) · [Icono vectorial](docs/pulso.svg)
+[Estudio y comprobaciones de las 48 mejoras](native/VALIDACION-420.md) · [Notas de 4.2.0](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.2.0) · [Icono para Windows](native/assets/pulso.ico) · [Icono vectorial](docs/pulso.svg)
 
 ## Practica a tu ritmo
 
@@ -146,4 +161,4 @@ Se genera `build/Pulso.html` y su verificación `build/SHA256SUMS.txt`. También
 
 </details>
 
-<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.2.0">Pulso · v4.2.0</a></p>
+<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.3.0">Pulso · v4.3.0</a></p>

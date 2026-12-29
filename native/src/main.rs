@@ -9,6 +9,7 @@ mod coach;
 mod data;
 mod draw;
 mod files;
+mod finder;
 mod game_ui;
 mod games;
 mod guide;
@@ -85,7 +86,27 @@ impl State {
         [old, now]
     }
     unsafe fn repaint_hover(&mut self, h: HWND, old: Option<Hit>) {
-        for hit in self.hover_damage(old).into_iter().flatten() {
+        let dirty = self.hover_damage(old);
+        if self.can_blend() && !self.c.press {
+            for (i, hit) in dirty.iter().enumerate() {
+                if let Some(h) = hit {
+                    if !matches!(
+                        h.a.0,
+                        "choose"
+                            | "shield"
+                            | "dismiss"
+                            | "updates"
+                            | "note"
+                            | "score_note"
+                            | "tap"
+                            | "rail"
+                    ) {
+                        self.c.motion.hover(*h, i == 1);
+                    }
+                }
+            }
+        }
+        for hit in dirty.into_iter().flatten() {
             if !matches!(hit.a, ("shield", _) | ("dismiss", -1)) {
                 InvalidateRect(h, &paint::damage(self.c.layout, hit), 0);
             }
@@ -115,6 +136,7 @@ impl State {
             }
             self.c = next;
         } else if self.app.large.is_none()
+            && !self.c.motion.blending()
             && paint::nav_only(self.c.layout, dirty)
             && self.app.refresh_navigation(&mut self.c)
         {
@@ -131,12 +153,58 @@ impl State {
         }
         self.app.render(&mut self.c, &self.art);
         self.expanded();
+        if self.can_blend() {
+            self.c.motion.blend(self.c.dc)
+        } else if self.c.motion.blending() {
+            self.c.motion.stop();
+        }
         self.c.frames.push_back(begin.elapsed().as_micros() as u32);
         if self.c.frames.len() > 180 {
             self.c.frames.pop_front();
         }
     }
+    fn can_blend(&self) -> bool {
+        let a = &self.app;
+        !a.p["reduce"].yes()
+            && a.large.is_none()
+            && !a.update.busy
+            && !a.update.panel
+            && !a.update.notice
+            && a.menu.is_none()
+            && a.quiz.is_none()
+            && a.game.is_none()
+            && !a.live
+            && a.mic.is_none()
+            && a.coach.follow.is_none()
+            && a.play.is_none()
+    }
     fn act(&mut self, a: Act) {
+        self.c.motion.stop();
+        let transition = matches!(
+            a.0,
+            "go" | "theme"
+                | "find"
+                | "find_exit"
+                | "find_open"
+                | "find_top"
+                | "continue"
+                | "explore"
+                | "extra"
+                | "options"
+                | "tools"
+                | "stand"
+                | "details"
+                | "return_course"
+                | "lesson"
+                | "chapter"
+                | "school"
+                | "piece"
+                | "block"
+                | "guide"
+                | "reason"
+                | "route_page"
+        ) && self.can_blend()
+            && !self.c.hits.is_empty();
         let focus = self.c.hits.get(self.c.focus).map(|h| h.a);
         match a.0 {
             "expand" => {
@@ -176,6 +244,10 @@ impl State {
                 a.0,
                 "click"
                     | "mask"
+                    | "tabs"
+                    | "step"
+                    | "slot"
+                    | "reading_range"
                     | "repeat"
                     | "lesson"
                     | "route_page"
@@ -190,6 +262,19 @@ impl State {
             self.app.focus_return = focus;
         }
         self.app.act(a);
+        if transition && self.can_blend() {
+            self.c.motion.start(self.c.dc, self.c.w, self.c.h);
+        }
+        if focus == Some(a) && matches!(a.0, "explore" | "extra") {
+            self.app.focus_return = focus;
+        }
+        if a.0 == "options" {
+            self.app.focus_return = if self.app.study.options {
+                focus.filter(|v| v.0 == "options").map(|_| ("click", 0))
+            } else {
+                focus.map(|_| ("options", 0))
+            };
+        }
         self.c.focus = if a.0 == "choose" {
             self.c
                 .hits
@@ -203,6 +288,28 @@ impl State {
     }
     unsafe fn key(&mut self, code: u16) -> bool {
         if self.app.update.busy {
+            return true;
+        }
+        if !self.app.update.panel && self.app.finder.open {
+            let n = self.c.hits.len();
+            match code {
+                VK_ESCAPE => self.act(("find_exit", 0)),
+                VK_PRIOR => self.act(("find_page", -1)),
+                VK_NEXT => self.act(("find_page", 1)),
+                VK_F6 => self.controls_menu(),
+                VK_TAB if n > 0 => self.tab(GetKeyState(VK_SHIFT as i32) < 0),
+                VK_RETURN if self.c.focus < n => self.act(self.c.hits[self.c.focus].a),
+                VK_RETURN => self.act(("find_top", 0)),
+                _ => (),
+            }
+            return true;
+        }
+        if code == 0x4b
+            && GetKeyState(VK_CONTROL as i32) < 0
+            && !self.app.update.panel
+            && self.app.large.is_none()
+        {
+            self.act(("find", 0));
             return true;
         }
         if code == VK_ESCAPE && self.app.large.is_some() {
@@ -319,6 +426,21 @@ impl State {
             self.act(("menu", 0));
             return true;
         }
+        if code == VK_ESCAPE && self.app.explore {
+            self.act(("explore", 0));
+            self.app.focus_return = Some(("explore", 0));
+            return true;
+        }
+        if code == VK_ESCAPE && self.app.extra {
+            self.act(("extra", 0));
+            self.app.focus_return = Some(("extra", 0));
+            return true;
+        }
+        if code == VK_ESCAPE && self.app.study.options && self.app.large.is_none() {
+            self.act(("options", 0));
+            self.app.focus_return = Some(("options", 0));
+            return true;
+        }
         if code == VK_ESCAPE
             && self.app.study.stand
             && self.app.page == 1
@@ -404,6 +526,7 @@ impl State {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let dc = BeginPaint(h, &mut ps);
+                let fading = self.c.motion.blending();
                 let mut client = RECT::default();
                 GetClientRect(h, &mut client);
                 if client.right > 0
@@ -415,11 +538,25 @@ impl State {
                     paint::present(dc, self.c.dc, ps.rcPaint);
                 }
                 EndPaint(h, &ps);
+                // A hover can invalidate just one button on the last frame.
+                // Present the final scene across the entire window in that case.
+                if fading
+                    && !self.c.motion.blending()
+                    && (ps.rcPaint.left > 0
+                        || ps.rcPaint.top > 0
+                        || ps.rcPaint.right < client.right
+                        || ps.rcPaint.bottom < client.bottom)
+                {
+                    InvalidateRect(h, std::ptr::null(), 0);
+                }
                 self.announce(h);
                 automation::update(self);
                 return Some(0);
             }
             WM_MOUSEWHEEL if self.app.update.panel => return Some(0),
+            WM_MOUSEWHEEL if self.app.finder.open && !self.app.update.panel => {
+                self.act(("find_page", if (w >> 16) as i16 > 0 { -1 } else { 1 }));
+            }
             WM_MOUSEWHEEL if self.app.is_list() => {
                 self.app.wheel_guide((w >> 16) as i16 as i32);
                 self.c.focus = usize::MAX;
@@ -530,6 +667,15 @@ impl State {
                 }
             }
             WM_CHAR if self.app.update.panel => return Some(0),
+            WM_CHAR if self.app.finder.open => {
+                if let Some(c) =
+                    char::from_u32(w as u32).filter(|c| !c.is_control() || *c == '\u{8}')
+                {
+                    self.app.finder.input(c, &self.app.p);
+                    self.c.focus = usize::MAX;
+                    self.c.hits.clear()
+                }
+            }
             WM_CHAR => {
                 if let Some(t) = &mut self.app.journal {
                     if let Some(ch) = char::from_u32(w as u32).filter(|c| !c.is_control()) {
@@ -541,7 +687,13 @@ impl State {
             }
             MM_MIM_DATA => self.app.cc(l as usize),
             WM_TIMER => {
-                let mut dirty = self.app.tick();
+                let mut dirty = self.app.tick() || self.c.motion.blending();
+                let layout = self.c.layout;
+                self.c.motion.hover_damage(|hit| {
+                    if !dirty && IsIconic(h) == 0 {
+                        InvalidateRect(h, &paint::damage(layout, hit), 0);
+                    }
+                });
                 if self.app.update.ready().is_some()
                     && self.down.is_none()
                     && self.c.focus == usize::MAX
@@ -657,7 +809,11 @@ fn main() {
             for page in [0, 3, 5, 6, 7, 14] {
                 app.go(page);
                 app.render(&mut c, &art);
-                assert!(c.hits.len() > 15 && c.pixels().len() == 1024 * 672 * 4)
+                assert!(
+                    c.hits.iter().any(|h| h.a == ("explore", 0))
+                        && c.hits.iter().any(|h| h.x >= 221 && h.y >= 80 && h.y < 795)
+                        && c.pixels().len() == 1024 * 672 * 4
+                )
             }
             app.go(1);
             app.act(("g_hub", 0));
@@ -673,7 +829,7 @@ fn main() {
         let (class, title) = if cfg!(feature = "preview") {
             (
                 wide("Pulso.Native.Preview"),
-                wide(&format!("{VERSION}  ·  Prueba local  ·  Juegos")),
+                wide(&format!("{VERSION}  ·  Prueba local  ·  Interfaz")),
             )
         } else {
             (
@@ -767,7 +923,7 @@ fn main() {
                 tracking: false,
             }))
         });
-        SetTimer(h, 1, 24, None);
+        SetTimer(h, 1, 16, None);
         ShowWindow(h, SW_SHOWMAXIMIZED);
         UpdateWindow(h);
         update::notify_success();

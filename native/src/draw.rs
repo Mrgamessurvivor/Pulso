@@ -23,10 +23,49 @@ pub const SUN: u32 = 0xffbf89;
 pub const RED: u32 = 0xff9888;
 pub const INK: u32 = 0x151915;
 pub const PAPER: u32 = 0xf6f5ed;
+// Theme lookup happens before blending so hover, disabled and selected states
+// always use the same endpoints as a fully repainted window.
+thread_local! { static LIGHT: std::cell::Cell<bool> = const {std::cell::Cell::new(false)}; }
+pub fn appearance(light: bool) {
+    LIGHT.set(light);
+}
+fn color(c: u32) -> u32 {
+    let light = LIGHT.get();
+    let pair = match c {
+        BG => (0xf5f5f7, 0x1e1e1e),
+        SIDE => (0xfbfbfd, 0x242426),
+        PANEL => (0xffffff, 0x2c2c2e),
+        SUB => (0xececf1, 0x3a3a3c),
+        EDGE => (0xdadade, 0x49494c),
+        FG | 0xd8e9e6 => (0x1d1d1f, 0xf5f5f7),
+        DIM | 0xc3cada => (0x55555d, 0xbcbcc3),
+        GREEN => (0x0064c6, 0x72baff),
+        LILAC => (0x6e40b8, 0xc7abff),
+        ICE => (0x006f79, 0x68e2e0),
+        SUN => (0x994600, 0xffb16b),
+        RED => (0xb82526, 0xff8984),
+        0x263322 | 0x1b3036 | 0x243940 | 0x303838 | 0x202326 | 0x474a4d => (0xe0edff, 0x263647),
+        0x57716c => (0xb1c8e5, 0x48617e),
+        _ => return c,
+    };
+    if light {
+        pair.0
+    } else {
+        pair.1
+    }
+}
+pub fn inverse() -> u32 {
+    if LIGHT.get() {
+        0xffffff
+    } else {
+        INK
+    }
+}
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 pub fn mix(a: u32, b: u32, t: f32) -> u32 {
+    let (a, b) = (color(a), color(b));
     [0, 8, 16]
         .into_iter()
         .map(|k| {
@@ -102,6 +141,7 @@ pub const RELEASE: &str = concat!(
 );
 pub struct Canvas {
     pub frames: std::collections::VecDeque<u32>,
+    pub motion: crate::paint::Motion,
     pub layout: crate::paint::Layout,
     pub dc: HDC,
     g: *mut GpGraphics,
@@ -182,6 +222,7 @@ impl Canvas {
                 hits: vec![],
                 labels: vec![],
                 frames: Default::default(),
+                motion: Default::default(),
                 spoken: String::new(),
                 cursor: (-1, -1),
                 focus: usize::MAX,
@@ -260,7 +301,7 @@ impl Canvas {
     pub fn clear(&mut self) {
         self.hits.clear();
         unsafe {
-            GdipGraphicsClear(self.g, BG | 0xff000000);
+            GdipGraphicsClear(self.g, color(BG) | 0xff000000);
         }
     }
     fn path(&self, x: i32, y: i32, w: i32, h: i32, r: i32) -> *mut GpPath {
@@ -290,22 +331,22 @@ impl Canvas {
         }
     }
     pub fn rect(&self, x: i32, y: i32, w: i32, h: i32, r: i32, c: u32) {
+        self.overlay([x, y, w, h], r, c | 0xff000000);
+    }
+    fn overlay(&self, [x, y, w, h]: [i32; 4], r: i32, c: u32) {
         if w <= 0 || h <= 0 {
             return;
         }
         unsafe {
             let p = self.path(x, y, w, h, r);
             let mut brush = null_mut();
-            GdipCreateSolidFill(c | 0xff000000, &mut brush);
+            GdipCreateSolidFill((c & 0xff000000) | color(c & 0xffffff), &mut brush);
             GdipFillPath(self.g, brush.cast(), p);
             GdipDeleteBrush(brush.cast());
             GdipDeletePath(p);
         }
     }
     // GDI+ gradients use ARGB. Keep solid RGB drawing (including export) separate.
-    fn wash(&self, x: i32, y: i32, w: i32, h: i32, r: i32, colors: [u32; 2], horizontal: bool) {
-        self.gradient(x, y, w, h, r, &colors, &[0., 1.], horizontal)
-    }
     fn gradient(
         &self,
         x: i32,
@@ -348,64 +389,19 @@ impl Canvas {
         }
     }
     pub fn backdrop(&self) {
-        self.wash(221, 0, 1060, SCREEN_H, 0, [0xff1b2031, 0xff0f111b], false);
+        self.rect(221, 0, 1060, SCREEN_H, 0, BG);
     }
     pub fn sidebar(&self, height: i32) {
-        // Opaque base keeps the cached navigation identical to a full redraw.
-        self.rect(0, 0, 194, height, 0, BG);
-        self.wash(0, 0, 194, height, 0, [0xff1b2031, 0xff0f111b], false);
-        self.wash(5, 8, 188, height - 16, 20, [0xff40485c, 0xff272b3c], false);
-        self.wash(6, 9, 186, height - 18, 19, [0xff272e40, 0xff181b28], false);
-    }
-    fn shadow(&self, x: i32, y: i32, w: i32, h: i32, r: i32) {
-        for (spread, dy, alpha) in [(3, 5, 0x10000000), (1, 3, 0x20000000), (0, 2, 0x30000000)] {
-            self.wash(
-                x - spread,
-                y + dy - spread,
-                w + spread * 2,
-                h + spread * 2,
-                r + spread,
-                [alpha, alpha],
-                false,
-            );
-        }
+        self.rect(0, 0, 194, height, 0, SIDE);
+        self.rect(193, 0, 1, height, 0, EDGE);
     }
     pub fn glass(&self, x: i32, y: i32, w: i32, h: i32, r: i32, tint: u32) {
-        self.shadow(x, y, w, h, r);
-        self.wash(
-            x,
-            y,
-            w,
-            h,
-            r,
-            [
-                0xff000000 | mix(tint, FG, 0.21),
-                0xff000000 | mix(tint, FG, 0.065),
-            ],
-            false,
-        );
-        self.wash(
-            x + 1,
-            y + 1,
-            w - 2,
-            h - 2,
-            r - 1,
-            [0xff000000 | mix(tint, FG, 0.045), 0xff000000 | tint],
-            false,
-        );
+        self.rect(x, y, w, h, r, EDGE);
+        self.rect(x + 1, y + 1, w - 2, h - 2, r - 1, tint);
     }
     pub fn control(&self, x: i32, y: i32, w: i32, h: i32, c: u32) {
-        let radius = if h >= 42 { 14 } else { 11 };
-        self.rect(x, y, w, h, radius, mix(c, FG, 0.18));
-        self.wash(
-            x + 1,
-            y + 1,
-            w - 2,
-            h - 2,
-            radius - 1,
-            [0xff000000 | mix(c, FG, 0.05), 0xff000000 | mix(c, BG, 0.06)],
-            false,
-        );
+        // One flat surface for a primary action or a grouped selector.
+        self.rect(x, y, w, h, if h >= 42 { 11 } else { 9 }, c);
     }
     pub fn arc(&self, x: i32, y: i32, r: i32, width: f32, start: f32, angle: f32, color: u32) {
         if angle <= 0. {
@@ -413,7 +409,7 @@ impl Canvas {
         }
         unsafe {
             let mut pen = null_mut();
-            if GdipCreatePen1(0xff000000 | color, width, UnitWorld, &mut pen) != 0 {
+            if GdipCreatePen1(0xff000000 | self::color(color), width, UnitWorld, &mut pen) != 0 {
                 return;
             }
             GdipDrawArcI(self.g, pen, x - r, y - r, r * 2, r * 2, start, angle);
@@ -423,7 +419,7 @@ impl Canvas {
     pub fn dot(&self, x: i32, y: i32, w: i32, h: i32, c: u32) {
         unsafe {
             let mut b = null_mut();
-            GdipCreateSolidFill(c | 0xff000000, &mut b);
+            GdipCreateSolidFill(color(c) | 0xff000000, &mut b);
             if w == h && !self.local {
                 let size = w as f32 * self.s.min(self.sy);
                 let rx = size / self.s;
@@ -445,7 +441,7 @@ impl Canvas {
     pub fn line(&self, x: i32, y: i32, u: i32, v: i32, n: f32, c: u32) {
         unsafe {
             let mut p = null_mut();
-            GdipCreatePen1(c | 0xff000000, n, UnitWorld, &mut p);
+            GdipCreatePen1(color(c) | 0xff000000, n, UnitWorld, &mut p);
             GdipDrawLineI(self.g, p, x, y, u, v);
             GdipDeletePen(p);
         }
@@ -469,16 +465,63 @@ impl Canvas {
     }
     pub fn hero(&self, art: &Art) {
         let (x, y, w, h, r) = (257, 107, 985, 302, 24);
-        self.shadow(x, y, w, h, r);
+        let light = LIGHT.get();
+        let paper = if light { 0xd2e6fe } else { 0x223c5b };
+        let image_tint = if light {
+            [0.82, 0.90, 1.00]
+        } else {
+            [0.56, 0.74, 0.95]
+        };
 
         unsafe {
             let p = self.path(x, y, w, h, r);
             GdipSetClipPath(self.g, p, CombineModeReplace);
-            self.rect(x - 1, y - 1, w + 2, h + 2, 0, 0xc4f969);
+            self.rect(x - 1, y - 1, w + 2, h + 2, 0, paper);
             // Anchor the illustration at the right, leaving space for the text.
             let image_w = ((h as f32 * self.sy * 1.5 / self.s).round() as i32).clamp(1, 688);
             let image_h = ((image_w as f32 * self.s / (1.5 * self.sy)).round() as i32).clamp(1, h);
             let image_x = x + w - image_w;
+            let mut attrs = null_mut();
+            let [r0, g0, b0] = image_tint;
+            let matrix = ColorMatrix {
+                m: [
+                    0.25 * r0,
+                    0.25 * g0,
+                    0.25 * b0,
+                    0.,
+                    0.,
+                    0.83 * r0,
+                    0.83 * g0,
+                    0.83 * b0,
+                    0.,
+                    0.,
+                    0.08 * r0,
+                    0.08 * g0,
+                    0.08 * b0,
+                    0.,
+                    0.,
+                    0.,
+                    0.,
+                    0.,
+                    1.,
+                    0.,
+                    -0.04,
+                    -0.04,
+                    -0.04,
+                    0.,
+                    1.,
+                ],
+            };
+            if GdipCreateImageAttributes(&mut attrs) == 0 {
+                GdipSetImageAttributesColorMatrix(
+                    attrs,
+                    ColorAdjustTypeBitmap,
+                    1,
+                    &matrix,
+                    null_mut(),
+                    ColorMatrixFlagsDefault,
+                );
+            }
             GdipDrawImageRectRectI(
                 self.g,
                 art.img,
@@ -491,10 +534,13 @@ impl Canvas {
                 1536,
                 1024,
                 UnitPixel,
-                null_mut(),
+                attrs,
                 0,
                 null_mut(),
             );
+            if !attrs.is_null() {
+                GdipDisposeImageAttributes(attrs);
+            }
             // Fade the edge of the artwork into the lesson area at any aspect ratio.
             // One continuous fill avoids a seam between adjoining antialiased edges.
             let start = ((image_x - x) as f32 / w as f32).clamp(0.48, 0.65);
@@ -508,10 +554,7 @@ impl Canvas {
                 w + 2,
                 h + 2,
                 0,
-                &[
-                    0xff182234, 0xff193638, 0xff21403b, 0xe02a473c, 0x73426542, 0x14466439,
-                    0x00466439, 0x00466439,
-                ],
+                &[0xff, 0xff, 0xff, 0xdd, 0x78, 0x15, 0, 0].map(|a| (a << 24) | paper),
                 &[
                     0.,
                     0.36,
@@ -523,15 +566,6 @@ impl Canvas {
                     1.,
                 ],
                 true,
-            );
-            self.wash(
-                x - 1,
-                y - 1,
-                w + 2,
-                h + 2,
-                0,
-                [0x05ffffff, 0x32071d1e],
-                false,
             );
             GdipResetClip(self.g);
             GdipDeletePath(p);
@@ -612,10 +646,15 @@ impl Canvas {
                 f
             };
             let old = SelectObject(self.dc, f);
+            let c = color(c);
             SetTextColor(self.dc, (c & 0xff00) | ((c & 255) << 16) | (c >> 16));
             let ht = DrawTextW(self.dc, v.as_mut_ptr(), -1, &mut rc, flags | DT_NOPREFIX);
             SelectObject(self.dc, old);
-            (ht as f32 / sy).ceil() as i32
+            if flags & DT_CALCRECT != 0 {
+                ((rc.right - rc.left) as f32 / s).ceil() as i32
+            } else {
+                (ht as f32 / sy).ceil() as i32
+            }
         }
     }
     pub fn t(&mut self, x: i32, y: i32, w: i32, txt: impl AsRef<str>, sz: i32, c: u32, b: bool) {
@@ -738,6 +777,76 @@ impl Canvas {
         self.hits.push(k);
         b
     }
+    pub fn hover_level(&self, over: bool, hit: Hit) -> f32 {
+        if self.press || self.focus != usize::MAX {
+            return u8::from(over) as f32;
+        }
+        self.motion.hover_level(hit, over)
+    }
+    /// Secondary actions keep the full pointer target and an accessible name.
+    /// Only the focused or hovered action needs its own surface.
+    pub fn action(
+        &mut self,
+        x: i32,
+        y: i32,
+        w: i32,
+        h: i32,
+        icon: char,
+        label: &str,
+        a: Act,
+        tint: u32,
+    ) {
+        let over = self.hit(x, y, w, h, a);
+        *self.labels.last_mut().unwrap() = label.into();
+        let glow = self.hover_level(over, *self.hits.last().unwrap());
+        if glow > 0. {
+            let alpha = (255. * glow).round() as u32;
+            self.overlay(
+                [x, y, w, h],
+                9,
+                (alpha << 24) | if self.press { EDGE } else { SUB },
+            );
+        }
+        let sz = if h < 37 { 14 } else { 15 };
+        let ink = mix(tint, FG, glow);
+        if icon == '\0' {
+            self.center(x + 3, y, w - 6, h, label, sz, ink);
+            return;
+        }
+        let len = self.text(0, 0, w, h, label, sz, ink, 600, DT_CALCRECT | DT_SINGLELINE);
+        let left = x + ((w - len - 25) / 2).max(3);
+        self.icon(left - 5, y + (h - 28) / 2, icon, 16, ink);
+        self.label(
+            left + 25,
+            y,
+            (x + w - left - 28).max(1),
+            h,
+            label,
+            sz,
+            ink,
+            600,
+        );
+    }
+    /// Compact state indicator, with a check as well as color.
+    pub fn toggle(&mut self, x: i32, y: i32, w: i32, h: i32, txt: &str, a: Act, selected: bool) {
+        if selected {
+            self.rect(x, y, w, h, 9, mix(PANEL, GREEN, 0.11));
+        }
+        self.action(
+            x,
+            y,
+            w,
+            h,
+            if selected { '\u{e73e}' } else { '\u{e739}' },
+            txt,
+            a,
+            if selected { GREEN } else { DIM },
+        );
+        *self.labels.last_mut().unwrap() = format!(
+            "{txt}, {}",
+            if selected { "activado" } else { "desactivado" }
+        );
+    }
     pub fn btn(&mut self, x: i32, y: i32, w: i32, h: i32, label: impl AsRef<str>, a: Act, c: u32) {
         let over = self.hit(x, y, w, h, a);
         let checked = matches!(a.0, "click" | "repeat" | "tabs" | "mask") && c != SUB;
@@ -753,29 +862,33 @@ impl Canvas {
             "−" | "-" => "Disminuir".into(),
             s => s.into(),
         };
-        let bg = if over {
+        let glow = self.hover_level(over, *self.hits.last().unwrap());
+        let bg = if glow > 0. {
             mix(
                 c,
                 if self.press { BG } else { FG },
-                if self.press { 0.24 } else { 0.13 },
+                if self.press { 0.24 } else { 0.13 * glow },
             )
         } else {
             c
         };
         // Small stepper arrows share the background of the segmented control.
         let arrow = w <= 36 && matches!(label.as_str(), "‹" | "›");
-        if !arrow || c != SUB || over {
+        if !arrow || c != SUB || glow > 0. {
             self.control(x, y, w, h, bg);
         }
         let ink = if c == SUB || c == BG || c == SIDE || c == PANEL {
             FG
         } else {
-            INK
+            inverse()
         };
-        self.center(x + 4, y, w - 8, h, label, if h < 37 { 15 } else { 17 }, ink);
+        self.center(x + 4, y, w - 8, h, label, if h < 37 { 14 } else { 16 }, ink);
     }
     pub fn select(&mut self, x: i32, y: i32, w: i32, name: impl AsRef<str>, key: &'static str) {
-        self.control(x, y, w, 42, SUB);
+        self.rect(x, y, w, 42, 9, mix(PANEL, SUB, 0.33));
+        self.stepper(x, y, w, name, key);
+    }
+    pub fn stepper(&mut self, x: i32, y: i32, w: i32, name: impl AsRef<str>, key: &'static str) {
         self.btn(x, y, 36, 42, "‹", (key, -1), SUB);
         *self.labels.last_mut().unwrap() = format!("Anterior. Actual {}", name.as_ref());
         self.center(x + 35, y, w - 70, 42, name.as_ref(), 16, FG);

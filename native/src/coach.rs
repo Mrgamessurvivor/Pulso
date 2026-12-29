@@ -143,7 +143,7 @@ impl App {
                     return true;
                 }
                 if !self.monitor.ready {
-                    self.say("Pulsa «Oír bajo» arriba. Cuando veas «En vivo», vuelve a pulsar «Seguir con HX».");
+                    self.say("Activa «Oír bajo». Cuando diga «En vivo», elige «Opciones» y «Seguir con HX».");
                     return true;
                 }
                 if let Some(i) = self.line.notes.iter().position(|&m| m > 0) {
@@ -169,6 +169,7 @@ impl App {
                 self.p["coach"]["introduced"] = true.into();
                 self.persist();
                 if !self.playing("line") {
+                    self.end_follow();
                     self.play(("line", 0));
                 }
             }
@@ -274,17 +275,17 @@ impl App {
         let compact =
             self.p["coach"]["hidden"][&i.to_string()].yes() && self.coach.follow.is_none();
         if compact {
-            d.card(257, 670, 985, 104);
-            d.label(277, 692, 450, 53, "Practica a tu ritmo", 20, FG, 600);
-            d.btn(732, 698, 234, 48, "Seguir con HX", ("coach_hx", 0), SUB);
-            d.btn(
-                978,
-                698,
-                244,
-                48,
+            d.rect(257, 684, 985, 1, 0, EDGE);
+            d.label(259, 702, 450, 45, "Practica a tu ritmo", 18, DIM, 600);
+            d.action(
+                1010,
+                702,
+                232,
+                45,
+                '\u{e82d}',
                 "Recuperar guía",
                 ("coach_toggle", 0),
-                ICE,
+                FG,
             );
             return;
         }
@@ -355,9 +356,13 @@ impl App {
                 },
             )
         } else if first {
-            advice="Escucha y sigue la nota verde. Después practica con tu bajo o juega. Para pasar de lección, acierta las dos preguntas del quiz.".into();
+            advice=if i<4 {
+                "Pulsa «Escuchar ejemplo» y sigue la nota verde. En «Opciones» encontrarás los juegos y el quiz. Acierta las dos preguntas para avanzar."
+            }else{
+                "Pulsa «Escuchar ejemplo» y sigue la nota verde. Después toca con entrada. Para avanzar, abre «Opciones» y acierta las dos preguntas del quiz."
+            }.into();
             (
-                "Bienvenido a tu ruta   ·   Escucha, practica y comprueba".into(),
+                "Paso 1 de 3    ·    Sigue la nota verde".into(),
                 "Escuchar ejemplo",
                 ("coach_intro", 0),
             )
@@ -410,27 +415,25 @@ impl App {
             700,
         );
         d.para(280, 712, 702, 65, advice, 16, FG);
-        let listening = self.playing("line") && (first || step == 0 && !done);
-        d.btn(
-            1001,
-            680,
-            222,
-            40,
-            if listening {
-                "Detener"
-            } else if follow {
-                "Detener guía"
-            } else {
-                cta
-            },
-            if listening { ("stop", 0) } else { action },
-            if follow { ICE } else { GREEN },
-        );
-        if !follow {
-            d.btn(1001, 730, 118, 39, "Seguir HX", ("coach_hx", 0), SUB);
-            d.btn(1126, 730, 97, 39, "Omitir", ("coach_toggle", 0), SUB);
-        } else {
+        // The first step already has a play button in the transport.
+        if follow {
+            d.btn(1001, 680, 222, 42, "Detener guía", action, SUB);
             d.center(1001, 730, 222, 39, "Solo altura y orden", 16, ICE);
+        } else {
+            let next = done || (!first && step > 0);
+            if next {
+                d.btn(1001, 679, 222, 42, cta, action, SUB);
+            }
+            d.action(
+                1001,
+                if next { 728 } else { 704 },
+                222,
+                41,
+                '\u{e711}',
+                "Ocultar guía",
+                ("coach_toggle", 0),
+                DIM,
+            );
         }
     }
 }

@@ -463,6 +463,7 @@ impl App {
         if self.update.announced.as_deref() == Some(&r.version)
             || self.update_blocked()
             || self.large.is_some()
+            || self.finder.open
             || self.menu.is_some()
             || self.update.panel
             || self.update.notice
@@ -640,27 +641,24 @@ impl App {
             FG,
             true,
         );
-        d.btn(
+        d.action(
             281,
             562,
             265,
             44,
+            '\u{e72c}',
             "Buscar actualizaciones",
             ("check", 0),
-            SUB,
+            FG,
         );
-        d.btn(
+        d.toggle(
             560,
             562,
             305,
             44,
-            if self.p["manualUpdates"].yes() {
-                "Avisos automáticos · No"
-            } else {
-                "Avisos automáticos · Sí"
-            },
+            "Avisos automáticos",
             ("auto", 0),
-            SUB,
+            !self.p["manualUpdates"].yes(),
         );
         if self.update.ready().is_some() {
             d.btn(
@@ -673,14 +671,15 @@ impl App {
                 GREEN,
             )
         } else {
-            d.btn(
+            d.action(
                 879,
                 562,
                 339,
                 44,
+                '\u{e8a7}',
                 "Ver versión en GitHub",
                 ("release", 0),
-                SUB,
+                DIM,
             )
         }
     }

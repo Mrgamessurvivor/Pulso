@@ -9,7 +9,21 @@ fn render(d: &mut Canvas, a: &App, art: &Art, label: &str) {
             .iter()
             .all(|h| matches!(h.a.0, "updates" | "dismiss" | "shield" | "check" | "update")));
     } else {
-        assert!(d.hits.len() > 15);
+        assert!(
+            d.hits.iter().any(|h| h.a == ("explore", 0)),
+            "navigation missing: {label}"
+        );
+        if a.game.is_some() {
+            assert!(
+                d.hits.iter().any(|h| h.a == ("g_exit", 0)),
+                "game exit missing: {label}"
+            );
+        } else {
+            assert!(
+                d.hits.iter().any(|h| h.x >= 221 && h.y >= 80 && h.y < 795),
+                "empty content: {label}"
+            );
+        }
         assert!(d.hits.iter().any(|h| h.a.0 == "release" && h.y >= 800));
     }
     for h in &d.hits {
@@ -20,6 +34,10 @@ fn render(d: &mut Canvas, a: &App, art: &Art, label: &str) {
             h.a
         )
     }
+    capture(d, label);
+}
+
+fn capture(d: &Canvas, label: &str) {
     if let Some(out) = std::env::var_os("PULSO_QA") {
         let mut bmp = b"BM".to_vec();
         let size = (d.w * d.h * 4) as u32;
@@ -327,14 +345,21 @@ fn sidebar_hover_matches_full_frame() {
         unsafe {
             paint::present(screen.dc, s.c.dc, client);
         }
-        let rows = s.c.hits[..app::PAGES.len()].to_vec();
+        let rows: Vec<_> = s.c.hits.iter().copied().filter(|h| h.x < 221).collect();
+        assert_eq!(rows.len(), 8);
+        assert_eq!(
+            rows.iter()
+                .filter(|h| matches!(h.a.0, "go" | "explore"))
+                .count(),
+            6
+        );
         for h in rows {
             hover_step(
                 &mut s,
                 &screen,
                 &mut reference,
                 frame,
-                (h.x + 35, h.y + h.h / 2),
+                (h.x + h.w / 2, h.y + h.h / 2),
                 true,
             );
             let prior = s.target(s.c.cursor);
@@ -454,7 +479,7 @@ fn yellow_update_button() {
             s.c.cursor = (-1, -1);
             s.render_frame(client, client);
             assert!(!s.c.hits.iter().any(|h| h.a.0 == "updates"));
-            s.app.update.simulate("4.3.0");
+            s.app.update.simulate("4.3.1");
             s.render_frame(client, client);
             s.c.cursor = s.point(
                 layout.x(1242) - (18. * layout.chrome()).round() as i32,
@@ -528,7 +553,7 @@ fn update_tooltip_leaves_no_trace() {
         right: 1280,
         bottom: 840,
     };
-    s.app.update.simulate("4.3.0");
+    s.app.update.simulate("4.3.1");
     s.render_frame(client, client);
     unsafe {
         paint::present(screen.dc, s.c.dc, client);
@@ -557,7 +582,7 @@ fn one_prompt_per_release_and_no_false_updates() {
             .iter()
             .any(|h| matches!(h.a.0, "update" | "updates")));
     }
-    s.app.update.simulate("4.3.0");
+    s.app.update.simulate("4.3.1");
     s.app.go(4);
     s.app.begin(0);
     assert!(!s.app.announce_update());
@@ -573,10 +598,10 @@ fn one_prompt_per_release_and_no_false_updates() {
     assert!(s.c.hits.iter().any(|h| h.a == ("continue", 0)));
     assert!(s.c.hits.iter().any(|h| h.a == ("update", 0)));
     s.act(("dismiss", 0));
-    s.app.update.simulate("4.3.0");
+    s.app.update.simulate("4.3.1");
     assert!(!s.app.announce_update() && !s.app.update.notice);
     assert!(s.app.update.ready().is_some());
-    s.app.update.simulate("4.3.1");
+    s.app.update.simulate("4.3.2");
     assert!(s.app.announce_update());
     unsafe {
         s.key(VK_TAB);
@@ -612,10 +637,18 @@ fn compact_controls_follow_dpi() {
         let l = paint::Layout::at_dpi(w, h, dpi);
         s.c.layout = l;
         assert!(l.side <= 224 * dpi as i32 / 96 && l.side * 100 <= 18 * w);
-        s.app.update.simulate("4.3.0");
+        s.app.update.simulate("4.3.1");
         s.app.go(5);
         s.app.render(&mut s.c, &s.art);
-        let controls = &s.c.hits[..app::PAGES.len() + 5];
+        let controls: Vec<_> =
+            s.c.hits
+                .iter()
+                .copied()
+                .filter(|h| h.x < 221 || h.y < 80)
+                .collect();
+        for action in ["metro", "tempo", "monitor", "updates", "explore"] {
+            assert!(controls.iter().any(|h| h.a.0 == action), "{action} missing");
+        }
         for (i, a) in controls.iter().enumerate() {
             assert!(a.w > 0 && a.h > 0);
             let point = s.point(l.x(a.x + a.w / 2), l.y(a.y + a.h / 2));
@@ -650,7 +683,7 @@ fn prompt_hover_never_highlights_controls_behind_it() {
     let screen = Canvas::screen(1280, 840);
     let mut full = Canvas::screen(1280, 840);
     s.app.go(5);
-    s.app.update.simulate("4.3.0");
+    s.app.update.simulate("4.3.1");
     assert!(s.app.announce_update());
     s.render_frame(frame, frame);
     unsafe {
@@ -685,7 +718,7 @@ fn monitor_ui() {
         let l = paint::Layout::at_dpi(w, h, dpi);
         s.c.layout = l;
         assert!(!s.app.monitor.active());
-        s.app.update.simulate("4.3.0");
+        s.app.update.simulate("4.3.1");
         render(&mut s.c, &s.app, &s.art, &format!("monitor-off-{w}"));
         let idle = *s.c.hits.iter().find(|h| h.a.0 == "monitor").unwrap();
         s.app.monitor.simulate();
@@ -1157,7 +1190,7 @@ fn big_targets_and_route_order() {
             if page == 1 {
                 s.c.focus = usize::MAX;
                 s.tab(false);
-                assert_eq!(s.c.hits[s.c.focus].a.0, "chapter");
+                assert_eq!(s.c.hits[s.c.focus].a, ("lesson", -1));
                 let first = s.c.focus;
                 s.tab(false);
                 s.tab(true);
@@ -1227,7 +1260,17 @@ fn release_screens_and_frame_budget() {
     a.go(11);
     a.say("Comprueba tu entrada y pulsa Grabar.");
     render(&mut s.c, a, &s.art, "aviso420");
-    for action in ["rec", "wav", "details", "cal"] {
+    assert!(s.c.hits.iter().any(|h| h.a == ("rec", 0)));
+    assert!(!s.c.hits.iter().any(|h| h.a.0 == "wav"));
+    let more = s.c.hits.iter().find(|h| h.a.0 == "extra").unwrap().a;
+    a.act(more);
+    render(&mut s.c, a, &s.art, "audio-options");
+    assert!(!s
+        .c
+        .hits
+        .iter()
+        .any(|h| matches!(h.a.0, "save_all" | "wav" | "take")));
+    for action in ["rec", "details", "cal"] {
         let h = s.c.hits.iter().find(|h| h.a.0 == action).unwrap();
         assert!(h.y + h.h < 799)
     }
@@ -1256,4 +1299,388 @@ fn release_screens_and_frame_budget() {
             samples[56]
         );
     }
+}
+
+#[test]
+fn practice_options_are_reversible_without_moving_the_score() {
+    for (width, height, dpi) in [
+        (840, 528, 96),
+        (1280, 840, 96),
+        (1920, 1080, 144),
+        (950, 1100, 144),
+    ] {
+        let mut s = hover_state(width, height);
+        s.c.layout = paint::Layout::at_dpi(width, height, dpi);
+        let frame = RECT {
+            left: 0,
+            top: 0,
+            right: width,
+            bottom: height,
+        };
+        for page in [1, 2, 5] {
+            s.app.go(page);
+            s.app.study.options = false;
+            s.c.focus = usize::MAX;
+            s.render_frame(frame, frame);
+            let place = |s: &State, id: &str| {
+                s.c.hits
+                    .iter()
+                    .filter(|h| h.a.0 == id)
+                    .map(|h| (h.x, h.y, h.w, h.h))
+                    .collect::<Vec<_>>()
+            };
+            let notes = place(&s, "score_note");
+            let options = place(&s, "options");
+            assert_eq!(options.len(), 1);
+            if page == 1 {
+                assert!(!notes.is_empty());
+            }
+            assert!(place(&s, "click").is_empty());
+            let primary = if page == 1 { "coach_intro" } else { "line" };
+            let play = place(&s, primary)[0];
+            s.c.focus = s.c.hits.iter().position(|h| h.a.0 == "options").unwrap();
+            assert!(unsafe { s.key(VK_RETURN) });
+            s.render_frame(frame, frame);
+            assert_eq!(s.c.hits[s.c.focus].a, ("click", 0));
+            assert_eq!(place(&s, "options"), options);
+            assert_eq!(place(&s, "score_note"), notes);
+            assert_eq!(place(&s, primary)[0], play);
+            for id in ["click", "repeat", "mask", "options"] {
+                assert_eq!(place(&s, id).len(), 1);
+            }
+            assert_eq!(!place(&s, "tabs").is_empty(), page == 5);
+            assert_eq!(!place(&s, "full_bar").is_empty(), page == 1);
+            let old = s.app.click;
+            assert!(unsafe { s.key(VK_SPACE) });
+            s.render_frame(frame, frame);
+            assert_ne!(s.app.click, old);
+            s.app.monitor.simulate();
+            assert!(unsafe { s.key(VK_ESCAPE) });
+            s.render_frame(frame, frame);
+            assert!(s.app.monitor.active());
+            assert_eq!(s.c.hits[s.c.focus].a, ("options", 0));
+            assert_eq!(place(&s, "options"), options);
+            assert!(place(&s, "click").is_empty());
+            assert_ne!(s.app.click, old);
+            s.app.act(("monitor", 0));
+            s.act(("options", 0));
+            assert!(s.app.study.options);
+            s.app.go(0);
+            assert!(!s.app.study.options);
+        }
+    }
+}
+
+#[test]
+fn compact_actions_have_unique_targets_and_names() {
+    for (w, h, dpi) in [
+        (840, 528, 96),
+        (1024, 600, 120),
+        (1280, 840, 96),
+        (1366, 720, 96),
+        (1920, 1080, 144),
+        (900, 1100, 144),
+    ] {
+        let mut s = hover_state(w, h);
+        let l = paint::Layout::at_dpi(w, h, dpi);
+        s.c.layout = l;
+        for page in 0..16 {
+            s.app.go(page);
+            for (options, extra) in [(false, false), (true, false), (false, true)] {
+                if extra && !matches!(page, 2 | 4 | 8 | 11 | 12 | 14) {
+                    continue;
+                }
+                s.app.extra = extra;
+                if options && !matches!(page, 1 | 2 | 5) {
+                    continue;
+                }
+                s.app.study.options = options;
+                s.app.render(&mut s.c, &s.art);
+                for (i, hit) in s.c.hits.iter().enumerate() {
+                    if hit.x < 221 || hit.y < 80 || hit.y >= 795 {
+                        continue;
+                    }
+                    assert!(!s.description(i).is_empty(), "{page} {:?}", hit.a);
+                    for x in [hit.x + 3, hit.x + hit.w / 2, hit.x + hit.w - 3] {
+                        let p = s.point(l.x(x), l.y(hit.y + hit.h / 2));
+                        assert_eq!(
+                            s.target(p).map(|b| b.a),
+                            Some(hit.a),
+                            "{page} {w} {:?}",
+                            hit.a
+                        );
+                    }
+                }
+                if extra && w == 1280 {
+                    render(&mut s.c, &s.app, &s.art, &format!("extras-{page}"));
+                }
+                if options && matches!(w, 840 | 1280) {
+                    render(&mut s.c, &s.app, &s.art, &format!("options-{page}-{w}"));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn compact_navigation_reaches_every_page() {
+    for (w, h, dpi) in [
+        (840, 528, 96),
+        (1280, 840, 96),
+        (900, 1100, 144),
+        (1366, 720, 144),
+    ] {
+        let mut s = hover_state(w, h);
+        s.c.layout = paint::Layout::at_dpi(w, h, dpi);
+        s.app.go(1);
+        s.app.render(&mut s.c, &s.art);
+        let mut found = vec![];
+        for expected in [6, 12] {
+            let nav: Vec<_> = s.c.hits.iter().copied().filter(|h| h.x < 221).collect();
+            assert_eq!(nav.len(), expected + 2);
+            for action in ["theme", "find"] {
+                assert!(nav.iter().any(|h| h.a.0 == action))
+            }
+            for hit in nav {
+                let px = s.c.layout.x(hit.x + hit.w / 2);
+                let py = s.c.layout.y(hit.y + hit.h / 2);
+                assert!(px < w && py < h);
+                assert_eq!(s.target(s.point(px, py)).map(|b| b.a), Some(hit.a));
+                if hit.a.0 == "go" {
+                    found.push(hit.a.1);
+                }
+            }
+            if expected == 6 {
+                assert_eq!(found, [0, 1, 11, 13, 14]);
+                let visible = |a: Act| s.c.hits.iter().any(|h| h.a == a);
+                assert_eq!(
+                    s.c.hits
+                        .iter()
+                        .filter(|h| h.x >= 221 && h.y >= 601 && h.y < 660)
+                        .count(),
+                    3
+                );
+                for secondary in [
+                    ("coach_hx", 0),
+                    ("g_hub", 0),
+                    ("stand", 0),
+                    ("route_record", 0),
+                    ("begin", 1),
+                ] {
+                    assert!(!visible(secondary), "{secondary:?}");
+                }
+                s.act(("explore", 0));
+                render(&mut s.c, &s.app, &s.art, &format!("explorar-{w}"));
+            }
+        }
+        found.sort_unstable();
+        assert_eq!(found, (0..16).collect::<Vec<_>>());
+        assert!(unsafe { s.key(VK_ESCAPE) });
+        assert!(!s.app.explore);
+        s.act(("options", 0));
+        s.app.render(&mut s.c, &s.art);
+        for secondary in [
+            ("coach_hx", 0),
+            ("g_hub", 0),
+            ("stand", 0),
+            ("route_record", 0),
+            ("begin", 1),
+        ] {
+            assert!(s.c.hits.iter().any(|h| h.a == secondary), "{secondary:?}");
+        }
+        s.app.readonly = true;
+        s.act(("explore", 0));
+        s.act(("go", 9));
+        assert!(!s.app.explore && !s.app.study.options && !s.app.extra);
+        assert_eq!(s.app.page, 9);
+    }
+}
+#[test]
+fn take_controls_follow_the_current_slot_and_lock_while_recording() {
+    let mut s = hover_state(1280, 840);
+    s.app.go(11);
+    s.app.takes[0] = vec![2600; 1000];
+    let has = |s: &State, k: &str| s.c.hits.iter().any(|h| h.a.0 == k);
+    s.app.render(&mut s.c, &s.art);
+    assert!(has(&s, "take") && has(&s, "wav") && !has(&s, "details"));
+    s.act(("slot", 1));
+    s.app.render(&mut s.c, &s.art);
+    assert!(!has(&s, "take") && !has(&s, "wav"));
+    s.act(("extra", 0));
+    s.app.render(&mut s.c, &s.art);
+    assert!(has(&s, "cal") && has(&s, "save_all") && !has(&s, "wav"));
+    assert!(unsafe { s.key(VK_ESCAPE) });
+    s.app.live = true;
+    s.app.render(&mut s.c, &s.art);
+    assert!(has(&s, "rec"));
+    for name in [
+        "tune", "device", "slot", "menu", "choose", "take", "wav", "extra",
+    ] {
+        assert!(!has(&s, name), "{name}");
+    }
+    for a in [("slot", 0), ("menu", 0), ("choose", 3), ("device", 1)] {
+        s.app.act(a);
+    }
+    assert!(s.app.live && s.app.menu.is_none());
+    assert_eq!(s.app.idx[12], 1);
+    assert_eq!(s.app.takes[0].len(), 1000);
+    s.app.live = false;
+}
+#[test]
+fn transitions_respect_reduced_motion_and_performance_mode() {
+    let mut s = hover_state(840, 528);
+    let frame = RECT {
+        left: 0,
+        top: 0,
+        right: 840,
+        bottom: 528,
+    };
+    s.app.go(1);
+    s.render_frame(frame, frame);
+    s.act(("options", 0));
+    assert!(!s.c.motion.blending());
+    s.app.p["reduce"] = false.into();
+    s.render_frame(frame, frame);
+    s.act(("options", 0));
+    assert!(s.c.motion.blending());
+    s.render_frame(frame, frame);
+    assert!(s.c.hits.iter().any(|h| h.a == ("options", 0)));
+    assert!(!s.c.hits.iter().any(|h| h.a == ("click", 0)));
+    s.app.p["reduce"] = true.into();
+    s.render_frame(frame, frame);
+    assert!(!s.c.motion.blending());
+    s.app.p["reduce"] = false.into();
+    s.app.live = true;
+    s.act(("explore", 0));
+    assert!(!s.c.motion.blending());
+    s.app.live = false;
+}
+#[test]
+fn untimed_question_stops_repainting_but_flash_and_timer_expire() {
+    let mut a = App::new(data::fresh());
+    a.readonly = true;
+    a.p["reduce"] = true.into();
+    a.p["mental"] = false.into();
+    a.go(4);
+    a.idx[4] = 4;
+    a.idx[19] = 0;
+    a.idx[20] = 0;
+    a.begin(0);
+    a.wait_ms = 0;
+    a.quiz.as_mut().unwrap().q.audio.clear();
+    assert!(!a.tick());
+    a.idx[20] = 6;
+    a.entry -= std::time::Duration::from_secs(2);
+    assert!(a.tick());
+    assert!(!a.tick());
+    a.idx[19] = 6;
+    assert!(a.tick());
+    assert_eq!(a.quiz.as_ref().unwrap().answer, Some(-1));
+}
+
+// Exercise the Windows compositor at fixed timestamps, independent of CI speed.
+#[test]
+fn navigation_fades_commit_the_new_frame() {
+    let mut s = hover_state(1280, 840);
+    s.app.p["reduce"] = false.into();
+    s.app.go(0);
+    s.app.entry -= std::time::Duration::from_secs(2);
+    s.app.page_entered = s.app.entry;
+    s.app.render(&mut s.c, &s.art);
+    let film = std::env::var_os("PULSO_CAPTURE_MOTION").is_some();
+    if film {
+        capture(&s.c, "motion-0-0");
+    }
+    for (i, act) in [
+        ("go", 1),
+        ("options", 0),
+        ("options", 0),
+        ("explore", 0),
+        ("go", 5),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert!(s.c.hits.iter().any(|h| h.a == act));
+        s.act(act);
+        assert!(s.c.motion.blending());
+        let mut targets = None;
+        for step in 0..=10 {
+            if !film && !matches!(step, 0 | 4 | 9 | 10) {
+                continue;
+            }
+            s.app.render(&mut s.c, &s.art);
+            assert_eq!(*targets.get_or_insert_with(|| s.c.hits.clone()), s.c.hits);
+            let target = s.c.pixels().to_owned();
+            s.c.motion.blend_at(s.c.dc, step as f32 / 60.);
+            assert_eq!(
+                s.c.pixels() == target,
+                step == 10,
+                "target at {act:?} {step}"
+            );
+            if film {
+                capture(&s.c, &format!("motion-{}-{step}", i + 1));
+            }
+        }
+        assert!(!s.c.motion.blending());
+    }
+}
+
+#[test]
+fn catalogue_filter_saved_items_and_navigation() {
+    let mut a = App::new(data::fresh());
+    a.readonly = true;
+    a.act(("find", 0));
+    let type_in = |a: &mut App, s: &str| {
+        for ch in s.chars() {
+            a.finder.input(ch, &a.p)
+        }
+    };
+    type_in(&mut a, "aire cuerdas");
+    a.act(("find_all", 0));
+    a.act(("find_save", 0));
+    assert!(a.p["practiceList"].arr().contains(&data::V::from("1-1")));
+    a.act(("find_top", 0));
+    assert_eq!((a.page, a.idx[1]), (1, 0));
+    a.act(("find", 0));
+    type_in(&mut a, "A-012");
+    a.act(("find_top", 0));
+    assert_eq!((a.page, a.idx[2]), (2, 11));
+    a.act(("find", 0));
+    type_in(&mut a, "oido");
+    a.act(("find_top", 0));
+    assert_eq!(a.page, 9);
+    a.act(("find", 0));
+    a.act(("find_mode", 0));
+    a.act(("find_all", 0));
+    a.act(("find_save", 0));
+    assert!(a.p["practiceList"].arr().is_empty());
+    a.act(("find_exit", 0));
+    a.live = true;
+    a.act(("find", 0));
+    assert!(!a.finder.open);
+}
+#[test]
+fn appearance_switch_keeps_hit_targets_and_restore() {
+    let art = Art::new();
+    let mut d = Canvas::screen(1280, 840);
+    let mut a = App::new(data::fresh());
+    a.readonly = true;
+    a.p["reduce"] = true.into();
+    a.render(&mut d, &art);
+    let h = d.hits.clone();
+    capture(&d, "home-light");
+    let light = d.pixels().to_vec();
+    a.act(("theme", 0));
+    a.render(&mut d, &art);
+    assert_eq!(h, d.hits);
+    capture(&d, "home-dark");
+    assert!(d.pixels() != light);
+    a.act(("theme", 0));
+    a.render(&mut d, &art);
+    assert!(d.pixels() == light);
+    a.act(("find", 0));
+    a.render(&mut d, &art);
+    capture(&d, "search-light");
+    assert_eq!(d.hits.iter().filter(|h| h.a.0 == "find_open").count(), 7);
 }

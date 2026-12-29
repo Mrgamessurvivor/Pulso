@@ -1,10 +1,21 @@
 # Pulso 4 · Windows x64
 
-[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.2.0/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.2.0/Pulso.exe) · [Novedades](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
+[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.0/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.0/Pulso.exe) · [Novedades](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
 
 Elige **Pulso-Setup.exe** para instalar en tu cuenta de Windows. La carpeta de instalación es `%LOCALAPPDATA%\Programs\Pulso`. Puedes desinstalar desde Aplicaciones instaladas. La aplicación, el instalador y el desinstalador son nativos. Están destinados a Windows 10 y 11 de 64 bits en procesadores x64. El instalador permite añadir un acceso directo al escritorio.
 
-![Selector de ejercicios de Pulso con seis frases para practicar](docs/ejercicios.png)
+## Buscar y guardar en 4.3.0
+
+**Elige qué practicar sin recorrer los menús.** En Windows, pulsa **Ctrl + K** o abre la lupa. Escribe `leccion 03`, `A-012` o un tema como `armaduras`. Puedes buscar entre 24 lecciones, 240 prácticas y 16 secciones. Pulsa **Enter** para abrir el primer resultado o **Esc** para volver.
+
+**Arma tu sesión.** Marca las lecciones y los ejercicios con **+** y pulsa **Guardar en Mi práctica**. Al volver a la lupa, abre **Mi práctica** para retomar la lista. Puedes quitar ejercicios de la lista sin borrar tu progreso.
+
+**Más espacio para tocar.** El inicio da prioridad a continuar la ruta. Los controles secundarios quedan en **Opciones** y **Explorar**. Elige el tema claro u oscuro junto a la lupa. Pulso recuerda tu elección.
+
+<p align="center">
+  <img src="./docs/ruta430.png" alt="Mi ruta en tema claro con la partitura de Las cuerdas al aire" width="48%">
+  <img src="./docs/buscar430.png" alt="Buscar en Pulso y abrir Mi práctica" width="48%">
+</p>
 
 ## Práctica guiada en 4.2.0
 
