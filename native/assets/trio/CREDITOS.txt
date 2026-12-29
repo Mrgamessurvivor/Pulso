@@ -1,0 +1,15 @@
+Instrumentos de Pulso 4.4.0
+
+Salamander Grand Piano V3 · Alexander Holm, mapeo de kinwie.
+https://github.com/sfzinstruments/SalamanderGrandPiano
+Creative Commons Atribución 3.0
+https://creativecommons.org/licenses/by/3.0/
+
+Virtuosity Drums · Versilian Studios y Karoryfer, batería de Austin McMahon.
+D. Smolken · Contrabajo de 1958.
+Black And Blue Basses, Swirly Drums y Weresax · Karoryfer Samples.
+CC0 1.0 · https://creativecommons.org/publicdomain/zero/1.0/
+https://shop.karoryfer.com/pages/free-samples
+
+Pulso seleccionó golpes y notas, recortó los extremos, adaptó canales y frecuencias, normalizó niveles y convirtió a PCM de 16 bits.
+Fuentes y versiones en github.com/Mrgamessurvivor/Pulso/blob/v4.4.0/native/INSTRUMENTOS.md

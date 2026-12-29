@@ -18,7 +18,7 @@ function bandData(k=key,f=formId,style=bassStyle){
  let bars=forms[f][1].map(([degree,quality])=>{
   let p=pc(k+scales.Mayor[degree]),root=nearPitch(p,prev,29,43);prev=root;
   let ints=chordsByType[quality],chord=names[degree]+quality;
-  let voicing=ints.map(m=>nearPitch(p+m,61,54,68)).sort((a,b)=>a-b);
+  let voicing=ints.slice(1).map(m=>nearPitch(p+m,61,54,68)).sort((a,b)=>a-b);
   return {root,ints,chord,name:notes[degree],voicing,degree}
  });
  return bars.map((bar,i)=>{
@@ -38,7 +38,7 @@ function bandData(k=key,f=formId,style=bassStyle){
  })
 }
 function bandLevel(name,v){
- comboMix[name]=+v;if(comboBus)comboBus[name].gain.setTargetAtTime(v/100,ac.currentTime,.025);
+ comboMix[name]=+v;if(comboBus)comboBus[name].gain.setTargetAtTime((name==="bass"?trioBass():v)/100,ac.currentTime,.025);
  let el=$('#mixBand'+name);if(el)el.textContent=v+'%';
  if($('#level'+name))$('#level'+name).value=v
 }
@@ -60,10 +60,11 @@ function comboView(){
  <div class="callout"><strong>${forms[formId][0]} en ${keys[key]}</strong>${forms[formId][2]} ${['Toca una nota al inicio de cada compás y déjala sonar cuatro tiempos.','Cambia a la quinta en el tercer pulso.','Sigue la tercera o la séptima más cercana al cambiar de acorde.','Toca una negra por pulso. La última se acerca por semitono al acorde siguiente.'][bassStyle]}</div></section>
  <section class="panel stack"><div class="spread"><h3>Mezcla</h3>${link('Restaurar','restoreMix()')}</div>
  <div class="trio">${[['bass','Bajo guía'],['keys','Teclas'],['drums','Batería']].map(([k,s])=>`<label class="channel"><span class="spread">${s}<b id="mixBand${k}">${comboMix[k]}%</b></span><input type="range" min="0" max="100" aria-label="${s}" id="level${k}" value="${comboMix[k]}" oninput="bandLevel('${k}',this.value)"></label>`).join('')}</div>
- <div class="actions">${btn('Quitar bajo guía',"bandLevel('bass',0)",'light','mute')}${btn('Escuchar bajo',"bandLevel('bass',68)",'light','volume')}</div><p>Primero escucha una vuelta. Luego quita el bajo guía y ocupa tú su lugar. Ajusta la mezcla sin detener la banda.</p>
+ <div class="actions">${['Escuchar','Tocar yo','Reto'].map((name,i)=>btn(name,'trioMode('+i+')',trioChoice===i?'primary':'light')).join('')}${chip('Diálogo de saxo',trioSax,'toggleSax()')}</div><p id="trioHelp">${trioTip()}</p>
+ <details><summary>Créditos de sonido</summary><p>Salamander Grand Piano V3 de Alexander Holm, mapeo de kinwie · <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Fuente</a> · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>. Virtuosity Drums, D. Smolken y Karoryfer Samples · CC0. Pulso seleccionó, recortó, adaptó canales, normalizó y convirtió las tomas a PCM de 16 bits.</p></details>
  ${formId===0?`<div id="challenge">${toneChallenge()}</div>`:''}</section></div>`
 }
-function restoreMix(){bandLevel('bass',68);bandLevel('drums',50);bandLevel('keys',62)}
+function restoreMix(){trioMode(0);bandLevel('bass',68);bandLevel('drums',50);bandLevel('keys',62)}
 function listenBar(i){let b=bandData()[i];linePlay([b.voicing],[2],{clean:true,noMark:true,step(){bandStep(4*i)},cleanup(){bandStep(-1)}})}
 let metalBuffer;
 function hat(at,level,out){
@@ -74,13 +75,15 @@ function hat(at,level,out){
  let sample=ac.createBufferSource(),vol=ac.createGain();sample.buffer=metalBuffer;vol.gain.setValueAtTime(level,at);vol.gain.exponentialRampToValueAtTime(.0001,at+.115);sample.connect(vol).connect(out);sample.start(at)
 }
 function playBand(){
+ audio();prepareTrio();trioRound=0;
  let bars=bandData(),beatList=Array(bars.length*4).fill(null),mix;
- linePlay(beatList,[],{count:true,loop:comboLoop,clean:true,noMark:true,
+ linePlay(beatList,[],{count:true,liveTempo:true,loop:comboLoop,clean:true,noMark:true,
  start(){
   mix=comboBus={keys:bus(seqbus),bass:bus(seqbus),drums:bus(seqbus)};
-  Object.keys(mix).forEach(k=>mix[k].gain.value=comboMix[k]/100)
+  Object.keys(mix).forEach(k=>mix[k].gain.value=(k==='bass'?trioBass():comboMix[k])/100)
  },
  schedule(n,at,dt){
+  if(n===0){trioRound++;mix.bass.gain.setTargetAtTime(trioBass()/100,at,.017)}
   bandGroove(bars[Math.floor(n/4)],n,at,dt,mix)
  },step:bandStep,cleanup(){comboBus=null;bandStep(-1)}})
 }

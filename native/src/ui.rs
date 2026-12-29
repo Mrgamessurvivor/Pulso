@@ -1714,7 +1714,11 @@ impl App {
         let ix = self.idx[8];
         let feel = &self.c.styles[self.idx[15]];
         let chart = self.chart();
-        key(d, self, 257, 104, 221);
+        if ix == 1 || ix == 4 {
+            d.select(257, 104, 221, format!("Tónica · {}", a[0].label), "key");
+        } else {
+            key(d, self, 257, 104, 221);
+        }
         d.select(
             492,
             104,
@@ -1783,43 +1787,107 @@ impl App {
         } else {
             d.t(259, 498, 957, feel[4], 18, ICE, false)
         }
-        if self.extra || self.study.band_training {
-            for (i, n) in ["Bajo guía", "Batería", "Teclas"].iter().enumerate() {
+        let training = self.study.band_training;
+        if self.extra && !training {
+            for (i, n) in [
+                if self.combo.mine {
+                    "Bajo guía · silenciado"
+                } else {
+                    "Bajo guía"
+                },
+                "Batería",
+                "Teclas y saxo",
+            ]
+            .iter()
+            .enumerate()
+            {
                 let x = 257 + i as i32 * 333;
-                d.t(x, 558, 311, n, 17, FG, true);
-                adjust(d, x, 591, 317, self.mix[i], "mix", i as i32 + 1);
+                d.t(x, 541, 311, *n, 17, FG, true);
+                adjust(d, x, 568, 317, self.mix[i], "mix", i as i32 + 1);
             }
-        } else {
-            d.label(257, 553, 900, 32, "Voces guía", 17, DIM, 600);
+            d.action(
+                925,
+                620,
+                298,
+                39,
+                '\u{e946}',
+                "Créditos de sonido",
+                ("credits", 0),
+                DIM,
+            );
+            for (i, (on, title)) in [
+                (self.combo.sax, "Diálogo de saxo"),
+                (self.combo.colors, "9ª y 13ª"),
+                (!self.combo.dry, "Sala"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                d.btn(
+                    257 + i as i32 * 218,
+                    620,
+                    207,
+                    39,
+                    title,
+                    ("trio_tone", i as i32),
+                    if on { ICE } else { SUB },
+                );
+            }
+        } else if training {
+            d.label(258, 557, 980, 42, "Reto de pulso", 23, FG, 650);
+            d.label(
+                258,
+                602,
+                980,
+                52,
+                if self.study.band_closed {
+                    "Cierre a tiempo. Ya puedes elegir otro tono."
+                } else {
+                    "Cada vuelta se oye menos bajo. Marca el primer pulso cuando vuelva el inicio."
+                },
+                18,
+                DIM,
+                500,
+            );
+        } else if !chart.is_empty() {
+            d.label(
+                257,
+                551,
+                900,
+                32,
+                "Voces guía de tu progresión",
+                17,
+                DIM,
+                600,
+            );
             for i in 0..2 {
-                let g = crate::studio::guides(&a, i);
-                let x = 257 + i as i32 * 266;
-                let selected = self.study.practice_voice == i;
+                let notes = crate::trio::guides(&a, &chart, self.abc(), i);
+                let mut title = notes
+                    .iter()
+                    .take(4)
+                    .map(|g| g.0.as_str())
+                    .collect::<Vec<_>>()
+                    .join("  ");
+                if notes.len() > 4 {
+                    title.push_str(" …")
+                }
+                let selected = self.playing("voices") && self.study.practice_voice == i;
                 d.action(
-                    x,
-                    590,
-                    249,
-                    47,
-                    '\u{e768}',
-                    &format!(
-                        "{}  ·  {} {} {}",
-                        ["3–7–3", "7–3–7"][i],
-                        g[0].0,
-                        g[1].0,
-                        g[2].0
-                    ),
+                    257 + i as i32 * 343,
+                    588,
+                    329,
+                    48,
+                    if selected { '\u{e71a}' } else { '\u{e768}' },
+                    &format!("{}  ·  {}", i + 1, title),
                     ("voices", i as i32),
                     if selected { ICE } else { DIM },
                 );
-                if selected {
-                    d.rect(x + 30, 635, 189, 2, 1, ICE);
-                }
             }
         }
         d.btn(
             257,
             678,
-            281,
+            251,
             55,
             if self.playing("band") {
                 "Detener banda"
@@ -1829,23 +1897,38 @@ impl App {
             ("band", 0),
             GREEN,
         );
-        if self.study.band_training {
+        if training {
             d.btn(
-                552,
-                677,
-                391,
+                528,
+                678,
+                398,
                 55,
                 "Marcar cierre · Espacio",
                 ("close_band", 0),
                 ICE,
             );
-            d.btn(955, 677, 279, 55, "Salir del reto", ("end_band", 0), SUB);
-            d.label(257,740,980,44,"Marca el 1 al volver. Retira la guía gradualmente. Al cerrar a tiempo se desbloquea el cambio de tono.",16,DIM,500);
+            d.btn(950, 678, 292, 55, "Salir del reto", ("end_band", 0), SUB);
         } else {
+            for (i, title) in ["Escuchar", "Tocar yo", "Reto"].iter().enumerate() {
+                let on = i == usize::from(self.combo.mine);
+                d.btn(
+                    529 + i as i32 * 148,
+                    683,
+                    142,
+                    45,
+                    *title,
+                    if i == 2 {
+                        ("fade_band", 0)
+                    } else {
+                        ("trio_mode", i as i32)
+                    },
+                    if on { ICE } else { SUB },
+                );
+            }
             d.action(
-                551,
+                1000,
                 678,
-                222,
+                242,
                 55,
                 '\u{e9e9}',
                 if self.extra {
@@ -1856,43 +1939,19 @@ impl App {
                 ("extra", 0),
                 FG,
             );
-            d.action(
-                1010,
-                678,
-                232,
-                55,
-                '\u{e945}',
-                "Reto · menos bajo",
-                ("fade_band", 0),
-                LILAC,
-            );
-            d.label(
-                258,
-                739,
-                982,
-                47,
-                if self.extra {
-                    "Usa − y + para equilibrar el bajo, la batería y las teclas."
-                } else {
-                    "Escucha las dos líneas del ii–V–I antes de retirar el bajo."
-                },
-                17,
-                DIM,
-                500,
-            );
         }
-        if self.study.band_training {
-            d.action(
-                1052,
-                544,
-                190,
-                42,
-                '\u{e738}',
-                "Menos guía",
-                ("fade_band", 0),
-                LILAC,
-            );
-        }
+        let tip = if training {
+            "Pulsa Espacio al volver al primer compás."
+        } else if self.combo.mine {
+            "Tú llevas el bajo. Pulsa Escuchar para recuperar la guía sin interrumpir la banda."
+        } else if self.combo.sax {
+            "El saxo propone dos compases. Responde con tu bajo en los dos siguientes."
+        } else if self.extra {
+            "Ajusta el sonido sin perder el pulso. Las extensiones se aplican a los acordes compatibles."
+        } else {
+            "Escucha una vuelta y elige Tocar yo para ocupar el lugar del bajista."
+        };
+        d.label(258, 741, 982, 47, tip, 17, DIM, 500);
     }
     fn rhythm_ui(&self, d: &mut Canvas) {
         let row = &self.c.rhythms[self.idx[10]];

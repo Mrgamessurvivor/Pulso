@@ -43,10 +43,6 @@ pub fn fragment(l: &Line, at: usize, full: bool) -> (usize, usize) {
     }
     (start, end)
 }
-pub fn guides(a: &[Pitch], voice: usize) -> [(String, i32); 3] {
-    let degrees = if voice == 0 { [3, 3, 2] } else { [0, 6, 6] };
-    degrees.map(|i| (a[i].label.clone(), a[i].m + if i == 0 { 12 } else { 0 }))
-}
 impl App {
     pub fn save_view(&mut self) {
         if self.page != 1 || self.line.plan.lesson != Some(self.idx[1]) {
@@ -354,14 +350,25 @@ impl App {
             }
             "voices" => {
                 self.study.practice_voice = z as usize;
-                let g = guides(&self.major(), z as usize);
-                let mut m = self.mixer(12.);
-                for (i, (_, pitch)) in g.into_iter().enumerate() {
-                    let root = self.major()[[1, 4, 0][i]].m;
-                    m.add(i as f32 * 4., 3.9, root, 0, 0.38);
-                    m.add(i as f32 * 4., 3.9, pitch + 12, 1, 0.53);
+                if self.playing("voices") && self.play.as_ref().unwrap().action.1 == z {
+                    self.stop()
+                } else {
+                    self.start_combo(Some(z as usize))
                 }
-                self.start(("voices", z), m.finish(), 0., false);
+            }
+            "trio_mode" => {
+                self.study.band_training = false;
+                self.study.band_closed = false;
+                self.combo.mine = z == 1;
+                self.apply_combo();
+            }
+            "trio_tone" => {
+                match z {
+                    0 => self.combo.sax = !self.combo.sax,
+                    1 => self.combo.colors = !self.combo.colors,
+                    _ => self.combo.dry = !self.combo.dry,
+                }
+                self.apply_combo();
             }
             "fade_band" => {
                 if self.chart().is_empty() {
@@ -370,9 +377,12 @@ impl App {
                 }
                 self.study.band_training = true;
                 self.study.band_closed = false;
-                self.mix[0] = (self.mix[0] - 16).max(0);
-                self.stop();
-                self.play(("band", 0));
+                self.combo.mine = false;
+                if !self.playing("band") {
+                    self.start_combo(None)
+                } else {
+                    self.apply_combo();
+                }
             }
             "close_band" if self.playing("band") => {
                 let b = self.beat();
@@ -380,7 +390,10 @@ impl App {
                 let played = self
                     .play
                     .as_ref()
-                    .map(|p| p.start.elapsed().as_secs_f32() * p.bpm as f32 / 60.)
+                    .map(|p| match &p.out {
+                        crate::audio::Output::Band(x) => x.beats(),
+                        _ => 0.,
+                    })
                     .unwrap_or(0.);
                 self.study.band_closed = close_on_one(b, n, played, self.bpm());
                 if self.study.band_closed {
@@ -425,7 +438,7 @@ fn closure_unlocks_after_a_full_turn() {
     a.readonly = true;
     a.go(8);
     a.act(("fade_band", 0));
-    assert_eq!(a.mix[0], 48);
+    assert_eq!(a.mix[0], 64); // El reto atenúa sin modificar el nivel del usuario.
     a.act(("key", 1));
     assert_eq!(a.f, 0);
     a.study.band_closed = true;

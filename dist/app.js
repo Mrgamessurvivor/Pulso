@@ -83,15 +83,15 @@ function volumeBox(){
  modal('Volumen',`<div class="spread"><span>Sonido del estudio</span><b id="vol">${P.volume}%</b></div><input aria-label="Volumen" type="range" value="${P.volume}" oninput="P.volume=+this.value;$('#vol').textContent=this.value+'%';fxUpdate();save();drawHeader()">${btn('Probar sonido','playOne(36)','primary','volume')}`)
 }
 function metronome(){
- stopMic();taps=[];if(page==="rhythm"||page==="combo")endLine();
+ stopMic();taps=[];if(page==="rhythm")endLine();
  modal('Metrónomo',`<div class="spread"><button class="ico" onclick="setBpm(P.bpm-1)" aria-label="Bajar tempo">−</button><b class="num" id="metNum">${P.bpm} BPM</b><button class="ico" onclick="setBpm(P.bpm+1)" aria-label="Subir tempo">+</button></div><input aria-label="Pulsos por minuto" id="speed" type="range" min="35" max="220" value="${P.bpm}" oninput="setBpm(this.value)">
  <div class="meter"><i></i><i></i><i></i><i></i></div><label>Acento en 4/4${sel(['Primer tiempo','Tiempos 2 y 4','Sin acento'],['one','even','off'].indexOf(P.accent),"P.accent=['one','even','off'][this.value];save()",'Acento')}</label>
  ${btn(metID?'Detener metrónomo':'Iniciar metrónomo','metroToggle()','primary','','id="toggleMetro"')}
- <div class="actions">${btn("Marcar el pulso","tapTempo()","light")}${btn("60 BPM","setBpm(60)","light")}${btn("90 BPM","setBpm(90)","light")}</div><small>El tempo también se aplica a los ejercicios la próxima vez que los reproduzcas. Esc detiene el sonido.</small>`)
+ <div class="actions">${btn("Marcar el pulso","tapTempo()","light")}${btn("60 BPM","setBpm(60)","light")}${btn("90 BPM","setBpm(90)","light")}</div><small>La banda sigue el nuevo tempo. Los demás ejercicios lo usan al volver a empezar. Esc detiene el sonido.</small>`)
 }
 let taps=[];
 function tapTempo(){let now=performance.now();if(taps.length&&now-taps.at(-1)>1800)taps=[];taps.push(now);taps=taps.slice(-6);if(taps.length>1)setBpm(60000*(taps.length-1)/(now-taps[0]));else $('#metNum').textContent='Otra vez'}
-function setBpm(v){P.bpm=Math.max(35,Math.min(220,Math.round(v)));$('#metNum').textContent=P.bpm+' BPM';$('#bpm').textContent=P.bpm;$('#speed').value=P.bpm;document.querySelectorAll('[data-tempo]').forEach(el=>el.textContent=P.bpm+' BPM');save()}
+function setBpm(v){P.bpm=Math.max(35,Math.min(220,Math.round(v)));if($('#metNum'))$('#metNum').textContent=P.bpm+' BPM';if($('#bpm'))$('#bpm').textContent=P.bpm;if($('#speed'))$('#speed').value=P.bpm;document.querySelectorAll('[data-tempo]').forEach(el=>el.textContent=P.bpm+' BPM');save()}
 function go(p,i,fromLesson=false){
  timer();leaveLab(p);silence();if(p!=='tuner'||fromLesson)readMic=null;if(p!=='score')resetDrill();menu(false);if(box.open)box.close();page=p;nowQuiz=null;sessionMark=Date.now();
  if(!fromLesson)contextLesson=null;

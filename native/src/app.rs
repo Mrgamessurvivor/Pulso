@@ -110,6 +110,7 @@ pub struct App {
     pub wait_ms: u64,
     pub chord_size: usize,
     pub mix: [i32; 3],
+    pub combo: crate::trio::Choices,
     pub taps: Vec<f32>,
     pub score: String,
     pub monitor: crate::monitor::Monitor,
@@ -227,6 +228,7 @@ impl App {
             wait_ms: 0,
             chord_size: 4,
             mix: [64, 52, 60],
+            combo: Default::default(),
             taps: vec![],
             score: String::new(),
             monitor: Default::default(),
@@ -483,54 +485,6 @@ impl App {
             })
             .collect()
     }
-    pub fn band(&self) -> Mixer {
-        let chart = self.chart();
-        let mut mix = self.mixer((chart.len() * 4) as f32);
-        let style = &self.c.styles[self.idx[15]];
-        let a = self.major();
-        let [bass, drums, keys] = self.mix.map(|x| x as f32 / 100.);
-        for (i, (d, q)) in chart.into_iter().enumerate() {
-            let b = i as f32 * 4.;
-            let m = root(a[d].m);
-            let ii = intervals(QUAL[q]);
-            for x in nums(style[1]) {
-                mix.add(b + x, 0.4, 36, 3, drums * 0.45)
-            }
-            for x in nums(style[2]) {
-                mix.add(b + x, 0.36, 36, 4, drums * 0.45)
-            }
-            for j in 0..8 {
-                mix.add(
-                    b + j as f32 * 0.5
-                        + if self.idx[15] == 0 && j % 2 == 1 {
-                            0.16
-                        } else {
-                            0.
-                        },
-                    0.2,
-                    36,
-                    4,
-                    drums * 0.12,
-                )
-            }
-            for x in nums(style[3]) {
-                for j in [1, 2, 3] {
-                    mix.add(b + x, 1., m + 12 + ii[j], 1, keys * 0.27)
-                }
-            }
-            let pat: &[usize] = match self.idx[16] {
-                0 => &[0],
-                1 => &[0, 2],
-                2 => &[1, 3],
-                _ => &[0, 1, 2, 3],
-            };
-            let len = 4. / pat.len() as f32;
-            for (j, &g) in pat.iter().enumerate() {
-                mix.add(b + j as f32 * len, len * 0.91, m + ii[g], 0, bass * 0.72)
-            }
-        }
-        mix
-    }
     pub fn play(&mut self, a: Act) {
         if self.play.as_ref().is_some_and(|p| p.action == a) {
             self.stop();
@@ -549,13 +503,7 @@ impl App {
                 m.add(0., 8., self.scale()[0].m, 5, 0.55);
                 (m, 0., true)
             }
-            "band" => {
-                if self.chart().is_empty() {
-                    self.say("Añade un acorde para empezar.");
-                    return;
-                }
-                (self.band(), 0., true)
-            }
+            "band" => return self.start_combo(None),
             "rhythm" => {
                 let mut m = self.mixer(20.);
                 m.clicks(20, 4, self.idx[10] == 5);
@@ -701,6 +649,11 @@ impl App {
             self.msg.clear();
             dirty = true
         }
+        if matches!(&self.play,Some(Play{out:Output::Band(b),..}) if b.failed()) {
+            self.stop();
+            self.say("La salida de la banda se desconectó. Revisa el audio y vuelve a tocar.");
+            dirty = true;
+        }
         let b = self.time();
         let mut completed = false;
         if let Some(p) = &mut self.play {
@@ -709,7 +662,8 @@ impl App {
             p.beat = b;
             if !p.repeat
                 && (b + p.lead >= p.beats - 0.003
-                    || p.start.elapsed().as_secs_f32() > p.beats * 60. / p.bpm as f32 + 0.4)
+                    || (!matches!(p.out, Output::Band(_))
+                        && p.start.elapsed().as_secs_f32() > p.beats * 60. / p.bpm as f32 + 0.4))
             {
                 completed = p.action.0 == "line";
                 if p.action.0 == "rhythm" {
@@ -1502,7 +1456,7 @@ impl App {
                 0,
                 0,
                 0,
-                9,
+                self.c.styles.len(),
                 4,
                 0,
                 6,
@@ -1571,6 +1525,9 @@ impl App {
             "scroll" => self.source_start = (self.source_start + d).clamp(0, 6),
             "guidetab" => self.guide_tab = 1 - self.guide_tab,
             "source" => self.open_source(z),
+            "credits" => {
+                crate::install::confirm(include_str!("../assets/trio/CREDITOS.txt"), 0);
+            }
             "license" => {
                 crate::install::confirm(include_str!("../../LICENSE"), 0);
             }
@@ -1607,6 +1564,9 @@ impl App {
                 let d = 5 * d;
                 let playing = self.play.as_ref().map(|t| t.action);
                 self.p["bpm"] = (self.bpm() + d).clamp(35, 220).into();
+                if self.apply_combo() {
+                    return;
+                }
                 self.stop();
                 if let Some(act) = playing.filter(|a| matches!(a.0, "metro" | "band" | "tone")) {
                     self.play(act)
@@ -1652,7 +1612,9 @@ impl App {
             "vol" => {
                 let d = 5 * d;
                 self.p["volume"] = (self.p["volume"].n() + d).clamp(0, 100).into();
-                self.stop()
+                if !self.apply_combo() {
+                    self.stop()
+                }
             }
             "goal" => self.p["goal"] = (self.p["goal"].n() + 5 * d).clamp(5, 90).into(),
             "block" => {
@@ -1808,10 +1770,7 @@ impl App {
                     }
                     self.p["fx"] = V::A(list)
                 }
-                if self.playing("band") {
-                    self.stop();
-                    self.play(("band", 0))
-                }
+                self.apply_combo();
             }
             "plan" => {
                 self.stop();

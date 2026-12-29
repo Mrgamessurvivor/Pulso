@@ -157,12 +157,27 @@ impl Chunk {
     }
 }
 const HEAD: u32 = std::mem::size_of::<WAVEHDR>() as u32;
-pub struct Output {
+pub enum Output {
+    Basic(Clip),
+    Band(crate::trio::Stream),
+}
+impl Output {
+    pub fn start(samples: Vec<i16>, repeat: bool, lead: usize) -> Option<Self> {
+        Clip::start(samples, repeat, lead).map(Self::Basic)
+    }
+    pub fn seconds(&self) -> Option<f32> {
+        match self {
+            Self::Basic(x) => x.seconds(),
+            Self::Band(b) => Some(b.seconds()),
+        }
+    }
+}
+pub struct Clip {
     h: HWAVEOUT,
     block: Chunk,
     intro: Option<Chunk>,
 }
-impl Output {
+impl Clip {
     pub fn start(mut samples: Vec<i16>, repeat: bool, lead: usize) -> Option<Self> {
         unsafe {
             let mut h = null_mut();
@@ -215,7 +230,7 @@ impl Output {
         }
     }
 }
-impl Drop for Output {
+impl Drop for Clip {
     fn drop(&mut self) {
         unsafe {
             waveOutReset(self.h);

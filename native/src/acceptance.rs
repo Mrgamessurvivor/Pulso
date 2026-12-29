@@ -217,7 +217,7 @@ fn spelling_and_voice_leading() {
         a.f = f;
         let major = a.major();
         for i in 0..2 {
-            let g = studio::guides(&major, i);
+            let g = crate::trio::guides(&major, &a.chart(), a.abc(), i);
             let delta = if i == 0 { [3, 10, 4] } else { [10, 4, 11] };
             for (j, k) in [1, 4, 0].into_iter().enumerate() {
                 assert_eq!((g[j].1 - major[k].m).rem_euclid(12), delta[j]);

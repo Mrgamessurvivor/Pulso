@@ -48,12 +48,21 @@ impl State {
             "mix" | "fx" => {
                 let j = z.unsigned_abs() as usize - 1;
                 let (name, level) = if cmd == "mix" {
-                    (["bajo guía", "batería", "teclas"][j], a.mix[j])
+                    (["bajo guía", "batería", "teclas y saxo"][j], a.mix[j])
                 } else {
                     (["compresión", "chorus", "eco"][j], a.fx[j])
                 };
                 format!("{value} {name}, {level} %")
             }
+            "trio_mode" => format!("{value}, {}", on(a.combo.mine == (z == 1))),
+            "trio_tone" => format!(
+                "{value}, {}",
+                on(match z {
+                    0 => a.combo.sax,
+                    1 => a.combo.colors,
+                    _ => !a.combo.dry,
+                })
+            ),
             "stand" => format!("Modo atril, {}", on(a.study.stand)),
             "tools" if a.study.panel => "Taller, abierto, volver a la partitura".into(),
             "hint_once" => format!("Pista de una nota, {}", on(a.study.reveal)),

@@ -23,6 +23,7 @@ mod paint;
 mod practice;
 mod studio;
 mod takes;
+mod trio;
 mod ui;
 mod update;
 mod visual;
@@ -503,6 +504,8 @@ impl State {
             && self.app.playing("band")
         {
             self.act(("close_band", 0))
+        } else if code == VK_SPACE && self.app.page == 8 {
+            self.act(("band", 0))
         } else if code == VK_SPACE && self.app.page == 10 {
             self.app.tap()
         } else if code == VK_SPACE {

@@ -79,6 +79,7 @@ function linePlay(line,dur=[],opt={}){
    if(index===line.length){
     if(opt.loop){index=0;elapsed=0}else{clearInterval(runID);later(()=>{opt.complete?.();endLine()},at+.06);return}
    }
+   if(opt.liveTempo)dt=60/P.bpm;
    let n=index,beatLen=dur[n]||1,ms=line[n],chord=Array.isArray(ms);
    if(n<0)tick(at,n===-(opt.beats||4),group);
    else{

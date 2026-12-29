@@ -24,6 +24,13 @@ function resource(url){
   // Los controles antiguos se conectan mediante el catálogo cerrado de actions.js.
   payload=payload.toString().replace(/\bon(click|change|input|pointerdown|keydown)=/g,'data-$1=')
     .replace(/data-(\w+)="\$\{act\}"/g,'data-$1="\${escapeHTML(act)}"');
+  if(url==='/ensemble.js'){
+    const dir=path.join(__dirname,'..','native','assets','trio');
+    const parts=fs.readdirSync(dir).filter(f=>/^\d\d\.pcm$/.test(f)).sort();
+    if(!parts.length)throw Error('Faltan los instrumentos');
+    const data=parts.map(f=>fs.readFileSync(path.join(dir,f)).toString('base64'));
+    payload=payload.replace('const recordedParts=[];',()=> 'const recordedParts='+JSON.stringify(data)+';')
+  }
   if(url==='/practice.js')payload=payload.replace(/drawHeader\(\);render\(\);\s*$/,'');
  }
  return payload

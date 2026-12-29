@@ -2,6 +2,7 @@
 
 | Versión | Incluye |
 | --- | --- |
+| [4.4.0](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.4.0) | Banda con 77 muestras, diez estilos, saxo por turnos, Walking y mezcla en vivo. [Instrumentos y créditos](native/INSTRUMENTOS.md). |
 | [4.3.1](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.3.1) | Semáforo con áreas de clic de Windows, contador de FPS con F8 y optimización de Inicio y transiciones. |
 | [4.3.0](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.3.0) | Buscador con Ctrl + K, Mi práctica, temas claro y oscuro, controles compactos y edición web sin conexión. |
 | [4.2.0](https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.2.0) | Repaso por días, modo atril, retos de posición, voces guía, comparación por ataque y [pruebas de Windows](native/VALIDACION-420.md). |

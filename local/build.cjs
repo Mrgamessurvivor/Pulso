@@ -20,7 +20,7 @@ for(const [tag,file] of [...html.matchAll(/<script src="([^"]+)"><\/script>/g)])
 if(hashes.length<20||html.includes('<script src=')||!html.includes('data:image/png;base64,'))throw Error('Faltan recursos web');
 const csp="default-src 'none'; script-src "+hashes.join(' ')+"; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src blob: data:; worker-src blob:; base-uri 'none'; form-action 'none'";
 html=html.replace('<meta charset="utf-8">','<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+csp+'">')
- .replace('</html>',()=>'\n<!--\n'+[resource('/OFL-Inter.txt'),fs.readFileSync(path.join(__dirname,'../LICENSE'))].join('\n').replaceAll('--','—')+'\n--></html>');
+ .replace('</html>',()=>'\n<!--\n'+[resource('/OFL-Inter.txt'),fs.readFileSync(path.join(__dirname,'../LICENSE')),fs.readFileSync(path.join(__dirname,'../native/assets/trio/CREDITOS.txt'))].join('\n').replaceAll('--','—')+'\n--></html>');
 const out=path.resolve(process.argv[2]||'Pulso.html');
 fs.writeFileSync(out,html,'utf8');
 console.log('Pulso web',out,hashes.length,'scripts');
