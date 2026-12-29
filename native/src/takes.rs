@@ -92,6 +92,8 @@ fn analyze(a: &[i16], l: &Line, bpm: i32, cal: i32) -> V {
     let mut t = l.meter as f32 * beat + cal as f32 * RATE as f32 / 1000.;
     peaks.retain(|p| *p + RATE / 4 >= t as usize);
     let mut times = vec![];
+    let mut offsets = vec![V::Null; l.notes.len()];
+    let mut provisional = 0;
     let mut anchors = vec![];
     let mut markers = vec![];
     let mut pitch_hits = 0;
@@ -143,6 +145,7 @@ fn analyze(a: &[i16], l: &Line, bpm: i32, cal: i32) -> V {
                 peaks.remove(j);
                 let dt = (pos as i32 - goal as i32) * 1000 / RATE as i32;
                 times.push(dt);
+                offsets[i] = dt.into();
                 let end = (pos + RATE / 5).min(a.len()).min(pos + size);
                 let sound = detect(&a[pos..end]);
                 if sound.is_some_and(|(n, _)| n == pitch) {
@@ -152,7 +155,20 @@ fn analyze(a: &[i16], l: &Line, bpm: i32, cal: i32) -> V {
                     None => {
                         mark = "Duda";
                         unsure += 1;
-                        "Señal dudosa".into()
+                        if size < FULL_WINDOW {
+                            mark = "Breve";
+                            if let Some((m, _)) = estimate(&a[pos..end]) {
+                                provisional += 1;
+                                format!(
+                                    "Breve · posible {} · solo ritmo",
+                                    crate::music::note(m, false)
+                                )
+                            } else {
+                                "Breve · solo ritmo".into()
+                            }
+                        } else {
+                            "Señal dudosa".into()
+                        }
                     }
                     Some((n, _)) if n != pitch => {
                         mark = "Altura";
@@ -203,7 +219,12 @@ fn analyze(a: &[i16], l: &Line, bpm: i32, cal: i32) -> V {
     let signed = times.iter().sum::<i32>() / count;
     let err = times.iter().map(|n| n.abs()).sum::<i32>() / count;
     let spread = times.iter().map(|n| (n - signed).abs()).sum::<i32>() / count;
-    m["spread"] = spread.into();
+    m["aligned"] = times.len().into();
+    m["offsets"] = V::A(offsets);
+    m["estimated"] = provisional.into();
+    if !times.is_empty() {
+        m["spread"] = spread.into();
+    }
     m["pitch"] = pitch_hits.into();
     for p in &peaks {
         if let Some((j, _)) = anchors
@@ -224,13 +245,15 @@ fn analyze(a: &[i16], l: &Line, bpm: i32, cal: i32) -> V {
     let full = a.len() + RATE / 20 >= t as usize;
     let win = full && good == total && total > 0 && rests == 0 && peaks.is_empty();
     m["win"] = win.into();
-    m["mean"] = signed.into();
-    m["error"] = err.into();
+    if !times.is_empty() {
+        m["mean"] = signed.into();
+        m["error"] = err.into();
+    }
     m["total"] = total.into();
     m["good"] = good.into();
     m["summary"]=format!("{pitch_hits}/{total} alturas   ·   {missed} ausentes   ·   {} extra   ·   {short} cortas   ·   {rests} silencios fallidos   ·   {unsure} dudosas{}",peaks.len(),if full{""}else{"   ·   Incompleta"}).into();
     m["timing"] = if times.is_empty() {
-        "Sin ataques alineados".into()
+        "Sin medida · sin ataques".into()
     } else {
         format!(
             "{} ms {}   ·   variación {spread} ms",
@@ -240,6 +263,57 @@ fn analyze(a: &[i16], l: &Line, bpm: i32, cal: i32) -> V {
         .into()
     };
     m
+}
+pub fn short_notes(l: &Line, bpm: i32) -> bool {
+    l.dur
+        .iter()
+        .zip(&l.notes)
+        .any(|(&d, &p)| p > 0 && d * 60. * RATE as f32 / (bpm.max(1) as f32) < FULL_WINDOW as f32)
+}
+fn comparison(m: &[V; 2]) -> String {
+    let [a, b] = m;
+    if a["phrase"].s().is_empty() || b["phrase"].s().is_empty() {
+        return "Graba dos tomas de la misma frase para comparar el pulso.".into();
+    }
+    if a["phrase"] != b["phrase"] {
+        return "Frase o ajustes distintos. Iguala el tempo, la compensación, el equipo y las cuerdas.".into();
+    }
+    if !matches!(a["offsets"], V::A(_)) || !matches!(b["offsets"], V::A(_)) {
+        return "Dato anterior · sin medida por ataque. Graba de nuevo para comparar.".into();
+    }
+    let mut pairs = 0;
+    let mut delta = 0i64;
+    for (x, y) in a["offsets"].arr().iter().zip(b["offsets"].arr()) {
+        if let (V::N(x), V::N(y)) = (x, y) {
+            pairs += 1;
+            delta += y.abs() as i64 - x.abs() as i64;
+        }
+    }
+    let coverage = format!(
+        "{pairs} {}   ·   Faltan en A {} y en B {}",
+        if pairs == 1 { "par" } else { "pares" },
+        a["total"].n().saturating_sub(a["aligned"].n()),
+        b["total"].n().saturating_sub(b["aligned"].n())
+    );
+    if pairs == 0 {
+        format!("Sin medida   ·   {coverage}")
+    } else {
+        format!(
+            "B frente a A   ·   {:+.1} ms de error medio   ·   {coverage}",
+            delta as f64 / pairs as f64
+        )
+    }
+}
+pub fn signal(peak: f32) -> &'static str {
+    if peak >= 0.985 {
+        "Saturación · baja la salida del instrumento"
+    } else if peak < 0.0005 {
+        "Silencio · revisa cable y entrada"
+    } else if peak < 0.01 {
+        "Señal débil · revisa el nivel de salida"
+    } else {
+        "Señal útil · toca una cuerda"
+    }
 }
 fn calibration_route(device: usize) -> String {
     use windows_sys::Win32::Media::Audio::*;
@@ -271,14 +345,53 @@ fn calibration_route(device: usize) -> String {
         waveOutGetDevCapsW(o as usize, &mut dst, mem::size_of_val(&dst) as u32);
         let a = src.szPname;
         let b = dst.szPname;
+        // Get actual interface identity, not just the 31-character WinMM name.
+        let interface = |input: bool, id: u32| {
+            let send = |msg: u32, ptr: usize, len: usize| {
+                let h = id as usize as *mut std::ffi::c_void;
+                if input {
+                    waveInMessage(h, msg, ptr, len)
+                } else {
+                    waveOutMessage(h, msg, ptr, len)
+                }
+            };
+            let mut bytes = 0u32;
+            use windows_sys::Win32::Media::Multimedia::{
+                DRV_QUERYDEVICEINTERFACE, DRV_QUERYDEVICEINTERFACESIZE,
+            };
+            if send(
+                DRV_QUERYDEVICEINTERFACESIZE,
+                &mut bytes as *mut _ as usize,
+                0,
+            ) == 0
+                && (2..=8192).contains(&bytes)
+            {
+                let mut path = vec![0u16; bytes as usize / 2];
+                if send(
+                    DRV_QUERYDEVICEINTERFACE,
+                    path.as_mut_ptr() as usize,
+                    path.len() * 2,
+                ) == 0
+                {
+                    use std::hash::{Hash, Hasher};
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    path.hash(&mut h);
+                    return h.finish();
+                }
+            }
+            id as u64
+        };
+        let x = String::from_utf16_lossy(&a);
+        let y = String::from_utf16_lossy(&b);
         format!(
-            "{} · {} · {RATE}",
-            String::from_utf16_lossy(&a).trim_matches('\0'),
-            String::from_utf16_lossy(&b).trim_matches('\0')
+            "{} → {} · {RATE} Hz mono · {:x}/{:x}",
+            x.trim_matches('\0'),
+            y.trim_matches('\0'),
+            interface(true, i),
+            interface(false, o)
         )
     }
 }
-
 impl App {
     pub fn switch_bank(&mut self) {
         let key = self.line.plan.lesson.unwrap_or(FREE);
@@ -306,7 +419,10 @@ impl App {
         self.reported = self.results[self.idx[12]].clone();
     }
     pub fn device_settings(&mut self) {
-        let old = mem::replace(&mut self.vault.route, calibration_route(self.idx[11]));
+        self.select_route(calibration_route(self.idx[11]));
+    }
+    fn select_route(&mut self, route: String) {
+        let old = mem::replace(&mut self.vault.route, route);
         if !old.is_empty()
             && old != self.vault.route
             && self.p["deviceCal"][&self.vault.route]["date"]
@@ -317,13 +433,20 @@ impl App {
         }
         let r = &self.p["deviceCal"][&self.vault.route];
         self.vault.spread = r["spread"].n();
-        self.p["lab"]["cal"] = r["offset"].n().clamp(-250, 450).into();
+        self.p["lab"]["cal"] = if r["format"].n() == RATE as i32 {
+            r["personal"].n().clamp(-250, 450)
+        } else {
+            0
+        }
+        .into();
     }
     pub fn save_cal(&mut self, offset: i32, spread: i32) {
         self.vault.spread = spread;
         self.p["lab"]["cal"] = offset.into();
         let v = &mut self.p["deviceCal"][&self.vault.route];
         v["offset"] = offset.into();
+        v["personal"] = offset.into();
+        v["format"] = RATE.into();
         v["spread"] = spread.into();
         v["date"] = data::date().into();
     }
@@ -375,6 +498,7 @@ impl App {
         }
         for (k, i) in saved {
             if let Some(b) = self.vault.banks.get_mut(&k) {
+                b.meta[i]["wav"] = true.into();
                 b.meta[i]["saved"] = true.into()
             } else {
                 self.saved_take(i)
@@ -388,10 +512,23 @@ impl App {
             true
         }
     }
+    pub fn storage_label(&self, i: usize) -> &'static str {
+        if self.takes[i].is_empty() {
+            "Vacía"
+        } else if self.vault.meta[i]["wav"].yes() {
+            "WAV exportado"
+        } else if self.vault.meta[i]["saved"].yes() {
+            "Recuperable"
+        } else {
+            "Solo en memoria"
+        }
+    }
     pub fn saved_take(&mut self, i: usize) {
+        self.vault.meta[i]["wav"] = true.into();
         self.vault.meta[i]["saved"] = true.into()
     }
     pub fn remember_position(&mut self) {
+        self.save_view();
         if self.readonly || !self.vault.recover {
             return;
         }
@@ -411,12 +548,15 @@ impl App {
         self.recover_banks(true)
     }
     fn recover_banks(&mut self, resume: bool) {
-        if self.readonly || !root().join("activo").is_file() {
+        self.restore_from(&root(), resume)
+    }
+    fn restore_from(&mut self, dir: &Path, resume: bool) {
+        if self.readonly || !dir.join("activo").is_file() {
             return;
         }
         self.vault.recover = true;
         if resume {
-            if let Some(m) = files::bounded(&root().join("cursor.json"), 8192)
+            if let Some(m) = files::bounded(&dir.join("cursor.json"), 8192)
                 .ok()
                 .and_then(|b| data::json(std::str::from_utf8(&b).ok()?))
             {
@@ -432,7 +572,7 @@ impl App {
         let mut bad = 0;
         for key in 0..=FREE {
             for i in 0..2 {
-                let path = root().join(format!("{key}-{i}.take"));
+                let path = dir.join(format!("{key}-{i}.take"));
                 if !path.is_file() {
                     continue;
                 }
@@ -504,6 +644,16 @@ impl App {
             for (k, i, a, m) in self.all_audio() {
                 store(&root().join(format!("{k}-{i}.take")), a, m)?;
             }
+            for m in self.vault.meta.iter_mut().chain(
+                self.vault
+                    .banks
+                    .values_mut()
+                    .flat_map(|b| b.meta.iter_mut()),
+            ) {
+                if !matches!(m, V::Null) {
+                    m["saved"] = true.into()
+                }
+            }
         }
         Ok(())
     }
@@ -513,6 +663,7 @@ impl App {
         let name = ["A", "B"][i];
         v["bpm"] = self.take_bpm.into();
         v["date"] = data::date().into();
+        v["cal"] = cal.into();
         v["phrase"] = format!(
             "{:?}/{:?}/{}/{}/{}/{}/{}",
             self.line.notes,
@@ -568,7 +719,7 @@ impl App {
             {
                 self.say("No se pudo respaldar la toma. Guárdala en WAV.")
             } else {
-                self.saved_take(i)
+                self.vault.meta[i]["saved"] = true.into()
             }
         }
     }
@@ -621,7 +772,7 @@ impl App {
     pub fn take_details(&self, d: &mut Canvas) {
         let i = self.idx[12];
         let a = &self.vault.meta[i];
-        let b = &self.vault.meta[1 - i];
+
         d.label(
             257,
             103,
@@ -666,20 +817,24 @@ impl App {
                 16,
                 FG,
             );
-            d.t(x + 15, 277, 457, m["setup"].s(), 15, LILAC, false);
+            let tag = self.storage_label(j);
+            d.t(
+                x + 15,
+                277,
+                457,
+                if self.takes[j].is_empty() {
+                    tag.to_owned()
+                } else if m["cal"] == V::Null {
+                    format!("{tag} · dato anterior")
+                } else {
+                    format!("{tag} · {} BPM · {:+} ms", m["bpm"].n(), m["cal"].n())
+                },
+                15,
+                LILAC,
+                false,
+            );
         }
-        let msg = if a["phrase"].s().is_empty() || b["phrase"].s().is_empty() {
-            "Compara dos tomas completas de la misma frase y con los mismos ajustes.".to_string()
-        } else if a["phrase"] != b["phrase"] {
-            "Cambió la frase, el tempo, las cuerdas o el equipo. Repite en las mismas condiciones."
-                .into()
-        } else {
-            format!(
-                "B frente a A    ·    {:+} notas correctas    ·    {:+} ms de error medio",
-                self.vault.meta[1]["good"].n() - self.vault.meta[0]["good"].n(),
-                self.vault.meta[1]["error"].n() - self.vault.meta[0]["error"].n()
-            )
-        };
+        let msg = comparison(&self.vault.meta);
         d.label(257, 316, 985, 46, &msg, 17, ICE, 600);
         d.card(257, 371, 985, 245);
         let steps = a["steps"].arr();
@@ -703,8 +858,13 @@ impl App {
             634,
             980,
             format!(
-                "{}   ·   Desvío típico {} ms   ·   Incluye tu reacción al clic.",
-                self.vault.route, self.vault.spread
+                "{} Hz mono · Variación personal {} ms · Latencia física sin medir",
+                self.vault
+                    .route
+                    .split(" Hz mono")
+                    .next()
+                    .unwrap_or_default(),
+                self.vault.spread
             ),
             15,
             DIM,
@@ -887,4 +1047,144 @@ mod tests {
         fs::remove_file(path).unwrap();
         fs::remove_dir(base).unwrap();
     }
+}
+
+#[cfg(test)]
+mod boundaries {
+    use super::*;
+    fn tone(
+        bpm: i32,
+        dur: f32,
+        shift: i32,
+        amp: f32,
+        note: i32,
+        played: usize,
+    ) -> (Line, Vec<i16>) {
+        let mut l = Line::new(vec![note; 4]);
+        l.dur = vec![dur; 4];
+        let beat = RATE as f32 * 60. / bpm as f32;
+        let mut a = vec![0i16; ((4. + 4. * dur) * beat) as usize + RATE / 4];
+        for j in 0..played {
+            let pos = ((4. + j as f32 * dur) * beat) as usize + (RATE * shift as usize) / 1000;
+            for i in 0..(beat * dur * 0.8) as usize {
+                a[pos + i] = (amp
+                    * (std::f32::consts::TAU * hz(note) * i as f32 / RATE as f32).sin())
+                    as i16;
+            }
+        }
+        (l, a)
+    }
+
+    #[test]
+    fn short_note_threshold_and_silence() {
+        for bpm in [180, 184, 185, 190] {
+            let (l, a) = tone(bpm, 0.5, 0, 8500., 33, 4);
+            let m = analyze(&a, &l, bpm, 0);
+            assert_eq!(m["aligned"].n(), 4);
+            assert_eq!(short_notes(&l, bpm), bpm >= 185);
+            assert_eq!(m["win"].yes(), bpm <= 184);
+            if bpm >= 185 {
+                assert_eq!(m["estimated"].n(), 4);
+            }
+        }
+        let (l, a) = tone(60, 1., 60, 8500., 33, 4);
+        let mut x = analyze(&a, &l, 60, 0);
+        x["phrase"] = "test".into();
+        let mut y = analyze(&vec![0; a.len()], &l, 60, 0);
+        y["phrase"] = "test".into();
+        assert_eq!(y["error"], V::Null);
+        let msg = comparison(&[x.clone(), y]);
+        assert!(msg.contains("Sin medida") && !msg.contains("ms"));
+        let (_, b) = tone(60, 1., 40, 8500., 33, 1);
+        let mut z = analyze(&b, &l, 60, 0);
+        z["phrase"] = "test".into();
+        let msg = comparison(&[x, z]);
+        assert!(msg.contains("1 par") && msg.contains("en B 3"));
+    }
+    #[test]
+    fn labeled_windows_by_register() {
+        for m in [23, 28, 33, 38, 43, 48, 55] {
+            for n in [1500, 2000, 2500, 3000, 3575, 3584, 4410] {
+                let mut octaves = 0;
+                let mut rejected = 0;
+                let mut wrong = 0;
+                for phase in 0..5 {
+                    let a: Vec<_> = (0..n)
+                        .map(|i| {
+                            let t = std::f32::consts::TAU * i as f32 * hz(m) / RATE as f32
+                                + phase as f32;
+                            (8000. * (t.sin() + 0.22 * (2. * t).sin())) as i16
+                        })
+                        .collect();
+                    match estimate(&a) {
+                        None => rejected += 1,
+                        Some((k, _)) if (k - m).abs() == 12 => octaves += 1,
+                        Some((k, _)) if k != m => wrong += 1,
+                        _ => {}
+                    }
+                }
+                println!("P40 midi={m} samples={n} trials=5 octave={octaves} wrong={wrong} skip={rejected}");
+                assert_eq!(octaves + wrong, 0);
+                if n >= 3584 {
+                    assert_eq!(rejected, 0)
+                }
+            }
+        }
+        assert!(estimate(&[0; 3072]).is_none());
+    }
+    #[test]
+    fn signal_levels() {
+        for (peak, s) in [
+            (0., "Silencio"),
+            (0.003, "Señal débil"),
+            (0.38, "Señal útil"),
+            (1., "Saturación"),
+        ] {
+            assert!(signal(peak).starts_with(s))
+        }
+    }
+}
+
+#[test]
+fn both_slots_reopen_per_lesson_and_calibration_is_route_bound() {
+    let dir = std::env::temp_dir().join(format!(
+        "pulso-banks-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    data::save(&dir.join("activo"), "1").unwrap();
+    for j in 0..2 {
+        store(
+            &dir.join(format!("2-{j}.take")),
+            &[j, 50, 90],
+            &V::default(),
+        )
+        .unwrap()
+    }
+    let mut a = App::new(data::fresh());
+    a.restore_from(&dir, false);
+    a.idx[1] = 2;
+    a.go(1);
+    a.go(11);
+    for j in 0..2 {
+        assert_eq!(a.takes[j][0], j as i16);
+        assert_eq!(a.storage_label(j), "Recuperable");
+    }
+    a.select_route("input1 output1".into());
+    a.save_cal(56, 2);
+    a.select_route("input1 output2".into());
+    assert_eq!(a.p["lab"]["cal"].n(), 0);
+    a.select_route("input1 output1".into());
+    assert_eq!(a.p["lab"]["cal"].n(), 56);
+    a.p["deviceCal"]["input1 output1"]["format"] = 16000.into();
+    a.select_route("input1 output1".into());
+    assert_eq!(a.p["lab"]["cal"].n(), 0);
+    for f in ["activo", "2-0.take", "2-1.take"] {
+        fs::remove_file(dir.join(f)).unwrap()
+    }
+    fs::remove_dir(dir).unwrap();
 }

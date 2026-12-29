@@ -130,6 +130,10 @@ impl PitchWindow {
 }
 #[derive(Default)]
 struct Shared {
+    profile: std::sync::OnceLock<String>,
+    peak: AtomicU32,
+    gaps: AtomicU32,
+    frames: std::sync::atomic::AtomicU64,
     stop: AtomicBool,
     ready: AtomicBool,
     gain: AtomicU32,
@@ -210,6 +214,24 @@ impl Monitor {
             Ok(())
         }));
         self.poll().unwrap();
+    }
+    pub fn profile(&self) -> &str {
+        if self.ready {
+            self.state
+                .profile
+                .get()
+                .map(String::as_str)
+                .unwrap_or("HX → Razer")
+        } else {
+            "Escucha HX apagada"
+        }
+    }
+    pub fn input_peak(&self) -> f32 {
+        self.state.peak.load(Relaxed) as f32 / 10000.
+    }
+    pub fn gaps_per_min(&self) -> Option<f32> {
+        let f = self.state.frames.load(Relaxed);
+        (f > 0).then(|| self.state.gaps.load(Relaxed) as f32 * 2880000. / f as f32)
     }
     pub fn active(&self) -> bool {
         self.task.is_some()
@@ -292,7 +314,7 @@ fn matches_device(input: bool, name: &str) -> bool {
         )
     }
 }
-unsafe fn endpoint(en: &IMMDeviceEnumerator, input: bool) -> Res<IMMDevice> {
+unsafe fn endpoint(en: &IMMDeviceEnumerator, input: bool) -> Res<(IMMDevice, String)> {
     let list = en
         .EnumAudioEndpoints(if input { eCapture } else { eRender }, DEVICE_STATE_ACTIVE)
         .map_err(|_| OPEN)?;
@@ -316,7 +338,12 @@ unsafe fn endpoint(en: &IMMDeviceEnumerator, input: bool) -> Res<IMMDevice> {
                     "Hay dos dispositivos iguales. Deja conectada una sola pareja HX y Razer.",
                 );
             }
-            found = Some(item);
+            found = Some((
+                item,
+                String::from_utf16_lossy(&buf)
+                    .trim_end_matches('\0')
+                    .to_string(),
+            ));
         }
     }
     found.ok_or(if input { HX } else { TX })
@@ -336,6 +363,7 @@ impl Drop for Format {
     }
 }
 struct Stream {
+    name: String,
     client: IAudioClient3,
     channels: usize,
     frames: u32,
@@ -349,7 +377,7 @@ impl Drop for Stream {
     }
 }
 unsafe fn open(en: &IMMDeviceEnumerator, input: bool, event: &Event) -> Res<Stream> {
-    let device = endpoint(en, input)?;
+    let (device, name) = endpoint(en, input)?;
     let client: IAudioClient3 = device.Activate(CLSCTX_ALL, None).map_err(|_| OPEN)?;
     let fmt = Format(client.GetMixFormat().map_err(|_| OPEN)?);
     if fmt.0.is_null() {
@@ -390,6 +418,7 @@ unsafe fn open(en: &IMMDeviceEnumerator, input: bool, event: &Event) -> Res<Stre
         return Err(FORMAT);
     }
     Ok(Stream {
+        name,
         client,
         channels,
         frames,
@@ -493,6 +522,10 @@ unsafe fn run<const MUTE: bool>(s: &Shared, duration: Option<Duration>) -> Res<S
     }
     let output = open(&en, false, &event)?;
     let input = open(&en, true, &event)?;
+    let _ = s.profile.set(format!(
+        "{} · {} ch  →  {} · {} ch   /   48 kHz",
+        input.name, input.channels, output.name, output.channels
+    ));
     let cap: IAudioCaptureClient = input.client.GetService().map_err(|_| OPEN)?;
     let render: IAudioRenderClient = output.client.GetService().map_err(|_| OPEN)?;
     let period = input.period.max(output.period);
@@ -536,8 +569,11 @@ unsafe fn run<const MUTE: bool>(s: &Shared, duration: Option<Duration>) -> Res<S
                     && stats.captured > 0
                 {
                     stats.discontinuities += 1;
+                    s.gaps.fetch_add(1, Relaxed);
                 }
+                s.frames.fetch_add(n as u64, Relaxed);
                 if flags & silent != 0 {
+                    s.peak.store(0, Relaxed);
                     if s.analyze.load(Relaxed) {
                         if let Ok(mut p) = s.pitch.try_lock() {
                             p.count = 0;
@@ -555,6 +591,10 @@ unsafe fn run<const MUTE: bool>(s: &Shared, duration: Option<Duration>) -> Res<S
                             p.add(samples, input.channels);
                         }
                     }
+                    let peak = samples.iter().fold(0f32, |p, s| p.max(s.abs()));
+                    let held = s.peak.load(Relaxed).saturating_mul(97) / 100;
+                    s.peak
+                        .store(held.max((peak.min(1.) * 10000.) as u32), Relaxed);
                     if bridge.ingest(samples, input.channels) {
                         last_signal = Some(Instant::now())
                     }
@@ -798,4 +838,78 @@ fn repeated_articulation_rearms_but_hold_does_not() {
     }
     assert_eq!(held.attack.serial, 0);
     assert_eq!(t.attack.serial, 3);
+}
+
+#[test]
+fn simulated_loss_keeps_note_until_manual_resume() {
+    use crate::{app::App, data};
+    let mut app = App::new(data::fresh());
+    app.readonly = true;
+    app.go(1);
+    app.monitor.simulate();
+    app.act(("coach_hx", 0));
+    app.coach.follow.as_mut().unwrap().index = 2;
+    app.monitor.stop();
+    app.monitor.task = Some(thread::spawn(|| Err(LOST)));
+    while !app.monitor.task.as_ref().unwrap().is_finished() {
+        thread::yield_now()
+    }
+    app.tick();
+    assert!(app.coach.follow.is_none() && !app.monitor.active());
+    assert_eq!(app.study.resume, Some(2));
+    app.monitor.simulate();
+    app.tick();
+    assert!(app.coach.follow.is_none());
+    app.act(("coach_hx", 0));
+    assert_eq!(app.coach.follow.as_ref().unwrap().index, 2);
+}
+#[test]
+#[ignore = "Requires the HX Stomp & Razer USB pair; muted"]
+fn muted_under_render_load() {
+    use crate::{
+        app::App,
+        data,
+        draw::{Art, Canvas},
+    };
+    let mut a = App::new(data::fresh());
+    a.readonly = true;
+    a.p["reduce"] = true.into();
+    let art = Art::new();
+    let mut c = Canvas::screen(1280, 840);
+    for phase in 0..3 {
+        a.go(if phase == 2 { 11 } else { 0 });
+        let shared = Arc::new(Shared::default());
+        let state = shared.clone();
+        let job = thread::spawn(move || connect::<true>(&state, Some(Duration::from_secs(6))));
+        while !shared.ready.load(Relaxed) && !job.is_finished() {
+            thread::sleep(Duration::from_millis(3))
+        }
+        let mut times = vec![];
+        while !job.is_finished() {
+            if phase == 1 {
+                a.go(times.len() % 16)
+            }
+            if phase == 2 {
+                a.live = true;
+                a.takes[0] = vec![100; crate::audio::RATE * 2 + times.len()];
+            }
+            let start = Instant::now();
+            a.render(&mut c, &art);
+            times.push(start.elapsed().as_micros());
+            thread::sleep(Duration::from_millis(if phase == 0 { 80 } else { 16 }));
+        }
+        let stats = job.join().unwrap().unwrap();
+        times.sort_unstable();
+        assert!(times.len() >= 20);
+        assert!(stats.captured > 240000 && stats.delivered > 240000);
+        println!(
+            "STRESS phase={phase} n={} p95_us={} discontinuities={} drop={} frames={} captured={}",
+            times.len(),
+            times[(times.len() * 95).div_ceil(100) - 1],
+            stats.discontinuities,
+            stats.dropped,
+            stats.delivered,
+            stats.captured
+        );
+    }
 }

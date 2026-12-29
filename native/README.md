@@ -1,10 +1,24 @@
 # Pulso 4 · Windows x64
 
-[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.2/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.2/Pulso.exe) · [Novedades](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
+[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.2.0/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.2.0/Pulso.exe) · [Novedades](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
 
 Elige **Pulso-Setup.exe** para instalar en tu cuenta de Windows. La carpeta de instalación es `%LOCALAPPDATA%\Programs\Pulso`. Puedes desinstalar desde Aplicaciones instaladas. La aplicación, el instalador y el desinstalador son nativos. Están destinados a Windows 10 y 11 de 64 bits en procesadores x64. El instalador permite añadir un acceso directo al escritorio.
 
 ![Selector de ejercicios de Pulso con seis frases para practicar](docs/ejercicios.png)
+
+## Práctica guiada en 4.2.0
+
+**Mi ruta** tiene una sola acción principal para empezar. Pulsa una nota para oírla y ver su posición. Usa **Modo atril** para ampliar la partitura y **Esc** para volver. El contador separa la entrada, el compás, el pulso y el total. En **Taller** puedes repetir el pulso difícil con sus vecinos.
+
+**Entrenar** distingue el ensayo dirigido, el repaso pendiente y las respuestas con ayuda. El progreso de memoria se acredita en días diferentes. **Diapasón** pide encontrar la misma altura en otra cuerda. **Banda de jazz** permite seguir dos voces guía y retirar el bajo por etapas.
+
+**Mis tomas** compara los ataques que ambas interpretaciones tienen en común. Ante el silencio indica «Sin medida». Las notas muy cortas conservan la medición del ritmo y una orientación de altura cuando hay suficiente señal. **F7** muestra botones grandes y **F6** abre el menú de Windows.
+
+Elige **Entrenar → Primero de memoria** para ocultar las opciones y comprobar una respuesta mental. En la ronda verificada una pista o una repetición de audio marca el intento como asistido. La agenda programa los repasos a 1, 3, 7, 14 y 30 días. Un error anticipa la revisión. Las tarjetas antiguas mantienen sus fechas hasta que elijas revisarlas en Progreso. Exportar métricas incluye hasta 4.000 intentos con fecha, identificadores, tiempo, ayuda y resultado. La exportación excluye bitácora, nombres de equipos y muestras.
+
+En **Mi ruta → Taller**, usa **Aislar pulso difícil**, luego **Compás entero**. La lección 19 compara Re dórico y Re frigio. En **Banda de jazz**, elige una voz del ii–V–I en el tono indicado. En el reto de menos bajo marca el primer pulso de la nueva vuelta con Espacio. La comprobación se basa en esa pulsación, sin evaluar el fraseo del instrumento.
+
+[Pruebas, datos y limitaciones](VALIDACION-420.md)
 
 ## Mi ruta y grabaciones
 

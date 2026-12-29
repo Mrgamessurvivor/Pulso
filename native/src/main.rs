@@ -1,7 +1,10 @@
 #![windows_subsystem = "windows"]
+#[cfg(test)]
+mod acceptance;
 mod accessible;
 mod app;
 mod audio;
+mod automation;
 mod coach;
 mod data;
 mod draw;
@@ -10,10 +13,12 @@ mod game_ui;
 mod games;
 mod guide;
 mod install;
+mod learning;
 mod monitor;
 mod music;
 mod paint;
 mod practice;
+mod studio;
 mod takes;
 mod ui;
 mod update;
@@ -87,6 +92,7 @@ impl State {
         }
     }
     fn render_frame(&mut self, frame: RECT, dirty: RECT) {
+        let begin = Instant::now();
         let width = frame.right - frame.left;
         let height = frame.bottom - frame.top;
         let dpi = if self.app.window.is_null() {
@@ -108,13 +114,81 @@ impl State {
                 }
             }
             self.c = next;
-        } else if paint::nav_only(self.c.layout, dirty) && self.app.refresh_navigation(&mut self.c)
+        } else if self.app.large.is_none()
+            && paint::nav_only(self.c.layout, dirty)
+            && self.app.refresh_navigation(&mut self.c)
         {
             return;
         }
+        if let Some(a) = self.app.focus_return.take() {
+            self.app.render(&mut self.c, &self.art);
+            self.c.focus = self
+                .c
+                .hits
+                .iter()
+                .position(|h| h.a == a)
+                .unwrap_or(usize::MAX);
+        }
         self.app.render(&mut self.c, &self.art);
+        self.expanded();
+        self.c.frames.push_back(begin.elapsed().as_micros() as u32);
+        if self.c.frames.len() > 180 {
+            self.c.frames.pop_front();
+        }
     }
     fn act(&mut self, a: Act) {
+        let focus = self.c.hits.get(self.c.focus).map(|h| h.a);
+        match a.0 {
+            "expand" => {
+                self.app.large = Some(0);
+                self.c.focus = usize::MAX;
+                self.c.hits.clear();
+                return;
+            }
+            "more" => {
+                if let Some(i) = self.app.large {
+                    self.app.large = Some(i.saturating_add_signed(a.1 as isize));
+                }
+                self.c.hits.clear();
+                return;
+            }
+            "collapse" => {
+                self.app.large = None;
+                self.app.focus_return = Some(("expand", 0));
+                self.c.focus = usize::MAX;
+                self.c.hits.clear();
+                return;
+            }
+            _ => self.app.large = None,
+        }
+        if matches!(a.0, "dismiss" | "updates") && self.app.update.panel {
+            self.app.focus_return = Some(("updates", 0));
+        }
+        if a.0 == "back" || a.0 == "stand" {
+            if let Some(q) = &self.app.quiz {
+                self.app.focus_return = Some(("begin", q.kind))
+            } else if self.app.study.stand {
+                self.app.focus_return = Some(("stand", 0))
+            }
+        }
+        if focus == Some(a)
+            && matches!(
+                a.0,
+                "click"
+                    | "mask"
+                    | "repeat"
+                    | "lesson"
+                    | "route_page"
+                    | "tools"
+                    | "coach_toggle"
+                    | "tempo"
+                    | "hint_once"
+                    | "score_note"
+                    | "details"
+            )
+        {
+            self.app.focus_return = focus;
+        }
         self.app.act(a);
         self.c.focus = if a.0 == "choose" {
             self.c
@@ -129,6 +203,18 @@ impl State {
     }
     unsafe fn key(&mut self, code: u16) -> bool {
         if self.app.update.busy {
+            return true;
+        }
+        if code == VK_ESCAPE && self.app.large.is_some() {
+            self.act(("collapse", 0));
+            return true;
+        }
+        if code == VK_F7 && !self.app.update.panel && self.app.menu.is_none() {
+            self.act(if self.app.large.is_some() {
+                ("collapse", 0)
+            } else {
+                ("expand", 0)
+            });
             return true;
         }
         if code == VK_F6 && !self.app.window.is_null() {
@@ -233,6 +319,14 @@ impl State {
             self.act(("menu", 0));
             return true;
         }
+        if code == VK_ESCAPE
+            && self.app.study.stand
+            && self.app.page == 1
+            && self.app.quiz.is_none()
+        {
+            self.act(("stand", 0));
+            return true;
+        }
         if code == VK_ESCAPE && self.app.monitor.active() && self.app.journal.is_none() {
             self.act(("monitor", 0));
             return true;
@@ -251,23 +345,14 @@ impl State {
         }
         let n = self.c.hits.len();
         if code == VK_TAB && n > 0 {
-            self.c.focus = if self.c.focus >= n {
-                0
-            } else {
-                app::wrap(
-                    self.c.focus,
-                    if GetKeyState(VK_SHIFT as i32) < 0 {
-                        -1
-                    } else {
-                        1
-                    },
-                    n,
-                )
-            };
+            self.tab(GetKeyState(VK_SHIFT as i32) < 0);
             return true;
         }
         if matches!(code, VK_RETURN | VK_SPACE) && self.c.focus < n {
             self.act(self.c.hits[self.c.focus].a);
+            return true;
+        }
+        if self.app.large.is_some() {
             return true;
         }
         if self.app.game.is_some() {
@@ -284,6 +369,12 @@ impl State {
                 VK_SPACE => self.act(("replay", 0)),
                 _ => {}
             }
+        } else if code == VK_SPACE
+            && self.app.page == 8
+            && self.app.study.band_training
+            && self.app.playing("band")
+        {
+            self.act(("close_band", 0))
         } else if code == VK_SPACE && self.app.page == 10 {
             self.app.tap()
         } else if code == VK_SPACE {
@@ -307,6 +398,9 @@ impl State {
     }
     unsafe fn msg(&mut self, h: HWND, m: u32, w: usize, l: isize) -> Option<isize> {
         match m {
+            automation::ACT | automation::FOCUS => {
+                automation::dispatch(self, w, l, m == automation::ACT)
+            }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
                 let dc = BeginPaint(h, &mut ps);
@@ -322,6 +416,7 @@ impl State {
                 }
                 EndPaint(h, &ps);
                 self.announce(h);
+                automation::update(self);
                 return Some(0);
             }
             WM_MOUSEWHEEL if self.app.update.panel => return Some(0),
@@ -495,6 +590,7 @@ impl State {
                 }
                 self.app.monitor.stop();
                 self.app.persist();
+                if self.app.disk_error && !files::confirm(h,"No se pudo guardar el progreso. ¿Salir de todos modos? Cancela para exportar una copia."){return Some(0)}
                 self.app.stop();
                 self.app.halt_mic();
                 DestroyWindow(h);
@@ -510,7 +606,13 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: usize, l: isize) -> isize {
     if m == WM_ERASEBKGND {
         return 1;
     }
+    if m == WM_GETOBJECT {
+        if let Some(result) = automation::request(h as usize, w, l) {
+            return result;
+        }
+    }
     if m == WM_DESTROY {
+        automation::clear();
         PostQuitMessage(0);
         return 0;
     }
@@ -632,11 +734,18 @@ fn main() {
             .ok()
             .and_then(|s| data::read(std::str::from_utf8(&s).ok()?));
         let readonly = existing && p.is_none();
-        let mut app = App::new(p.unwrap_or_else(data::fresh));
+        let mut app = App::new(
+            p.or_else(|| data::profile(&data::previous(&source)))
+                .unwrap_or_else(data::fresh),
+        );
+        if readonly {
+            app.say("Perfil ilegible · revisa y exporta la copia disponible. Se conserva el archivo original.")
+        }
         app.readonly = readonly;
         app.window = h;
         app.load_levels();
         app.load_recovery();
+        app.resume_view();
         if cfg!(feature = "preview")
             && std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--juegos"))
         {

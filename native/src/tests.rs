@@ -454,7 +454,7 @@ fn yellow_update_button() {
             s.c.cursor = (-1, -1);
             s.render_frame(client, client);
             assert!(!s.c.hits.iter().any(|h| h.a.0 == "updates"));
-            s.app.update.simulate("4.2.0");
+            s.app.update.simulate("4.3.0");
             s.render_frame(client, client);
             s.c.cursor = s.point(
                 layout.x(1242) - (18. * layout.chrome()).round() as i32,
@@ -528,7 +528,7 @@ fn update_tooltip_leaves_no_trace() {
         right: 1280,
         bottom: 840,
     };
-    s.app.update.simulate("4.2.0");
+    s.app.update.simulate("4.3.0");
     s.render_frame(client, client);
     unsafe {
         paint::present(screen.dc, s.c.dc, client);
@@ -557,7 +557,7 @@ fn one_prompt_per_release_and_no_false_updates() {
             .iter()
             .any(|h| matches!(h.a.0, "update" | "updates")));
     }
-    s.app.update.simulate("4.2.0");
+    s.app.update.simulate("4.3.0");
     s.app.go(4);
     s.app.begin(0);
     assert!(!s.app.announce_update());
@@ -573,10 +573,10 @@ fn one_prompt_per_release_and_no_false_updates() {
     assert!(s.c.hits.iter().any(|h| h.a == ("continue", 0)));
     assert!(s.c.hits.iter().any(|h| h.a == ("update", 0)));
     s.act(("dismiss", 0));
-    s.app.update.simulate("4.2.0");
+    s.app.update.simulate("4.3.0");
     assert!(!s.app.announce_update() && !s.app.update.notice);
     assert!(s.app.update.ready().is_some());
-    s.app.update.simulate("4.2.1");
+    s.app.update.simulate("4.3.1");
     assert!(s.app.announce_update());
     unsafe {
         s.key(VK_TAB);
@@ -612,7 +612,7 @@ fn compact_controls_follow_dpi() {
         let l = paint::Layout::at_dpi(w, h, dpi);
         s.c.layout = l;
         assert!(l.side <= 224 * dpi as i32 / 96 && l.side * 100 <= 18 * w);
-        s.app.update.simulate("4.2.0");
+        s.app.update.simulate("4.3.0");
         s.app.go(5);
         s.app.render(&mut s.c, &s.art);
         let controls = &s.c.hits[..app::PAGES.len() + 5];
@@ -650,7 +650,7 @@ fn prompt_hover_never_highlights_controls_behind_it() {
     let screen = Canvas::screen(1280, 840);
     let mut full = Canvas::screen(1280, 840);
     s.app.go(5);
-    s.app.update.simulate("4.2.0");
+    s.app.update.simulate("4.3.0");
     assert!(s.app.announce_update());
     s.render_frame(frame, frame);
     unsafe {
@@ -685,7 +685,7 @@ fn monitor_ui() {
         let l = paint::Layout::at_dpi(w, h, dpi);
         s.c.layout = l;
         assert!(!s.app.monitor.active());
-        s.app.update.simulate("4.2.0");
+        s.app.update.simulate("4.3.0");
         render(&mut s.c, &s.app, &s.art, &format!("monitor-off-{w}"));
         let idle = *s.c.hits.iter().find(|h| h.a.0 == "monitor").unwrap();
         s.app.monitor.simulate();
@@ -1070,7 +1070,8 @@ fn study_time_ignores_background_and_teaches_with_two_rounds() {
         }
         a.act(("back", 0));
     }
-    assert!(a.speed_tip().contains("Dos rondas"));
+    assert!(a.speed_tip().contains("Ensayo dirigido"));
+    assert_eq!(a.p["sessions"].arr()[0]["name"].s(), "Ensayo dirigido");
     assert_eq!(a.p["tones"][&a.f.to_string()]["right"].n(), 20);
     a.study.focused = false;
     a.study.track(false);
@@ -1142,5 +1143,117 @@ fn progress_offers_practice_only_when_review_queue_is_empty() {
         a.act(primary);
         let quiz = a.quiz.as_ref().unwrap();
         assert_eq!(quiz.count, if kind == 3 { 10 } else { 1 });
+    }
+}
+
+#[test]
+fn big_targets_and_route_order() {
+    for dpi in [96, 144, 192] {
+        let mut s = hover_state(840, 528);
+        s.c.layout = paint::Layout::at_dpi(840, 528, dpi);
+        for page in [0, 1, 4, 11] {
+            s.app.go(page);
+            s.app.render(&mut s.c, &s.art);
+            if page == 1 {
+                s.c.focus = usize::MAX;
+                s.tab(false);
+                assert_eq!(s.c.hits[s.c.focus].a.0, "chapter");
+                let first = s.c.focus;
+                s.tab(false);
+                s.tab(true);
+                assert_eq!(s.c.focus, first);
+            }
+            let acts =
+                s.c.hits
+                    .iter()
+                    .filter(|h| h.a.0 != "expand")
+                    .map(|h| h.a)
+                    .collect::<Vec<_>>();
+            let mut large = vec![];
+            for i in 0..acts.len().div_ceil(10) {
+                s.app.render(&mut s.c, &s.art);
+                s.app.large = Some(i);
+                s.expanded();
+                for h in &s.c.hits {
+                    let l = s.c.layout;
+                    let min = 24 * dpi as i32 / 96;
+                    assert!(
+                        l.y(h.y + h.h) - l.y(h.y) >= min && l.x(h.x + h.w) - l.x(h.x) >= min,
+                        "{:?} {dpi}",
+                        h.a
+                    );
+                    large.push(h.a)
+                }
+            }
+            for a in acts {
+                assert!(large.contains(&a), "{a:?}")
+            }
+            s.app.large = None;
+        }
+    }
+}
+#[test]
+fn release_screens_and_frame_budget() {
+    let mut s = hover_state(1280, 840);
+    let a = &mut s.app;
+    a.go(1);
+    render(&mut s.c, a, &s.art, "ruta420");
+    assert_eq!(
+        s.c.labels
+            .iter()
+            .filter(|n| n.as_str() == "Escuchar ejemplo")
+            .count(),
+        1
+    );
+    a.act(("score_note", 2));
+    render(&mut s.c, a, &s.art, "posicion420");
+    a.act(("stand", 0));
+    render(&mut s.c, a, &s.art, "atril420");
+    a.act(("back", 0));
+    a.act(("mask", 0));
+    render(&mut s.c, a, &s.art, "trastes420");
+    a.go(4);
+    a.idx[4] = 4;
+    a.idx[18] = 5;
+    a.begin(0);
+    render(&mut s.c, a, &s.art, "do420");
+    a.go(6);
+    a.act(("fifth", 6));
+    render(&mut s.c, a, &s.art, "diapason420");
+    a.go(8);
+    render(&mut s.c, a, &s.art, "banda420");
+    a.study.band_training = true;
+    render(&mut s.c, a, &s.art, "reto420");
+    a.go(11);
+    a.say("Comprueba tu entrada y pulsa Grabar.");
+    render(&mut s.c, a, &s.art, "aviso420");
+    for action in ["rec", "wav", "details", "cal"] {
+        let h = s.c.hits.iter().find(|h| h.a.0 == action).unwrap();
+        assert!(h.y + h.h < 799)
+    }
+    if std::env::var_os("PULSO_QA").is_none() {
+        return;
+    }
+    for phase in 0..3 {
+        let mut samples = vec![];
+        for i in 0..60 {
+            if phase == 1 {
+                a.go(i % 16)
+            } else if i == 0 {
+                a.go(if phase == 0 { 0 } else { 11 })
+            }
+            if phase == 2 {
+                a.live = true;
+                a.takes[0] = vec![300; audio::RATE * 2 + i * 160];
+            }
+            let now = Instant::now();
+            a.render(&mut s.c, &s.art);
+            samples.push(now.elapsed().as_micros());
+        }
+        samples.sort_unstable();
+        println!(
+            "P45 paint-only 1280x840 phase={phase} n=60 p95_us={}",
+            samples[56]
+        );
     }
 }

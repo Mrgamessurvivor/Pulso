@@ -35,6 +35,12 @@ pub const FX: [&str; 3] = ["Compresión", "Chorus", "Eco"];
 pub const DATES: [i32; 5] = [1, 3, 7, 14, 30];
 #[derive(Default)]
 pub struct Round {
+    pub assisted: bool,
+    pub mental: bool,
+    pub free: usize,
+    pub stimuli: Vec<String>,
+    pub retry: Option<(usize, i32)>,
+
     pub kind: i32,
     pub q: Q,
     pub count: usize,
@@ -61,6 +67,8 @@ pub struct App {
     pub c: Course,
     pub p: V,
     pub page: usize,
+    pub large: Option<usize>,
+    pub focus_return: Option<Act>,
     pub page_entered: Instant,
     pub guide_tab: usize,
     pub source_start: i32,
@@ -75,6 +83,7 @@ pub struct App {
     pub study: crate::practice::Study,
     pub vault: crate::takes::Vault,
     pub readonly: bool,
+    pub disk_error: bool,
     pub idx: [usize; 24],
     pub f: i32,
     pub parallel: bool,
@@ -171,6 +180,8 @@ impl App {
             update: Default::default(),
             p,
             page: 0,
+            large: None,
+            focus_return: None,
             page_entered: now,
             guide_tab: 0,
             source_start: 0,
@@ -185,6 +196,7 @@ impl App {
             study: Default::default(),
             vault: Default::default(),
             readonly: false,
+            disk_error: false,
             idx,
             f: 0,
             parallel: false,
@@ -264,13 +276,16 @@ impl App {
         }
         self.study.account(&mut self.p);
         self.remember_position();
-        if save(&home(), &export(&self.p)).is_err() {
+        self.disk_error = save_profile(&home(), &self.p).is_err();
+        if self.disk_error {
             self.say("No se pudo guardar. Exporta el progreso antes de salir.")
         }
         self.last_save = Instant::now();
     }
     pub fn refresh_line(&mut self) {
         self.end_follow();
+        self.study.selected = None;
+        self.study.context = None;
         self.coach.clear();
         let i = self.idx[self.page];
         self.line = match self.page {
@@ -287,7 +302,14 @@ impl App {
             }
             3 | 6 => {
                 let a = self.scale();
-                Line::new(a.iter().map(|x| x.m).chain([a[0].m + 12]).collect())
+                let mut l = Line::new(a.iter().map(|x| x.m).chain([a[0].m + 12]).collect());
+                l.plan.spelling = a
+                    .iter()
+                    .chain(std::iter::once(&a[0]))
+                    .zip(&l.notes)
+                    .map(|(p, m)| (((m - p.alt) / 12 - 2) * 7 + p.j as i32 - 4, p.alt))
+                    .collect();
+                l
             }
             5 => {
                 if i < 7 {
@@ -334,7 +356,13 @@ impl App {
         if self.page == 1 {
             self.remember_position();
         }
+        self.large = None;
         self.exit_games();
+        self.study.stand = false;
+        self.study.selected = None;
+        self.study.fret_target = None;
+        self.study.band_training = false;
+        self.study.context = None;
         self.study.tutor = None;
         self.study.cut = None;
         self.study.resume = None;
@@ -633,12 +661,26 @@ impl App {
         match self.monitor.poll() {
             Ok(changed) => dirty |= changed,
             Err(problem) => {
+                if let Some(f) = &self.coach.follow {
+                    self.study.resume = Some(f.index);
+                }
+                self.end_follow();
                 self.say(problem);
                 self.audio_notice = true;
                 dirty = true;
             }
         }
         dirty |= self.poll_update();
+        if self.page == 11
+            && self.monitor.ready
+            && !self.vault.details
+            && self.last_poll.elapsed().as_millis() >= 125
+        {
+            dirty = true;
+            if self.mic.is_none() {
+                self.last_poll = Instant::now();
+            }
+        }
         if self.last_save.elapsed().as_secs() > 30 {
             self.persist();
             dirty = true
@@ -675,7 +717,7 @@ impl App {
             if !r.finished && r.answer.is_none() {
                 dirty = true;
                 let limit = LIMIT[self.idx[19]];
-                if r.kind == 0 && limit > 0 && self.elapsed_ms() >= limit {
+                if r.kind == 0 && !r.mental && limit > 0 && self.elapsed_ms() >= limit {
                     self.answer(-1)
                 }
             }
@@ -691,7 +733,16 @@ impl App {
             self.halt_mic();
             return;
         }
+        let prev = self.vault.route.clone();
         self.device_settings();
+        if self.vault.route != prev && !prev.is_empty() {
+            self.devices = Mic::devices();
+            self.idx[11] %= self.devices.len().max(1);
+            self.say("Cambió la ruta de audio. Comprueba la entrada y pulsa de nuevo.");
+            return;
+        }
+        if record && !cal && crate::takes::short_notes(&self.line,self.bpm()) &&
+        !confirm(self.window,"Hay notas de menos de 163 ms. En ellas medimos el ritmo y mostramos una altura orientativa, sin conceder estrella. ¿Grabar de todos modos?"){return}
         self.vault.checkpoint = 0;
         let slot = self.idx[12];
         if record
@@ -712,6 +763,7 @@ impl App {
         self.stop();
         self.reported.clear();
         self.pitch = None;
+        self.peak = 0.;
         self.take_bpm = if cal { 60 } else { self.bpm() };
         let lead = if cal { 4 } else { self.line.meter };
         let guide = if record {
@@ -857,17 +909,17 @@ impl App {
             0 => r.count = [10, 20, 30][self.idx[21]],
             _ => {}
         }
+        if k == 0 && self.idx[18] != 5 {
+            let pending = &self.p["contrast"][&self.idx[4].to_string()];
+            if let V::N(f) = pending {
+                r.retry = Some((2, (*f as i32).clamp(-7, 7)))
+            }
+        }
         self.quiz = Some(r);
         self.next_question()
     }
     pub fn due(&self) -> Vec<usize> {
-        let day = date();
-        (0..48)
-            .filter(|&i| {
-                let t = self.p["study"][&studyid(i)]["due"].s();
-                !t.is_empty() && t <= day.as_str()
-            })
-            .collect()
+        crate::learning::queue(&self.p, &date())
     }
     fn next_question(&mut self) {
         let r = self.quiz.as_ref().unwrap();
@@ -902,7 +954,7 @@ impl App {
                 q.staff = Some(m);
                 q
             }
-            _ => Q::lesson(&self.c, r.ids[r.i]),
+            _ => crate::learning::card(self, r.ids[r.i]),
         };
         if r.kind == 0 && q.ask == r.q.ask && q.sig == r.q.sig && self.idx[18] != 5 {
             q = Q::speed(
@@ -914,12 +966,40 @@ impl App {
                 self.abc(),
             )
         }
+        if r.kind == 0 {
+            if let Some((when, f)) = r.retry {
+                if when == r.i {
+                    q = Q::speed(&self.c, self.idx[4], 5, f, self.idx[3], self.abc());
+                } else if when > r.i && q.tone == Some(f) {
+                    let d = (when - r.i) as i32;
+                    let g = match f {
+                        -1 if d == 2 => -2,
+                        -2 if d == 2 => -1,
+                        -1 | -2 => 0,
+                        -7..=-3 => f + d,
+                        0..=4 => f + d,
+                        _ => f - d,
+                    };
+                    q = Q::speed(&self.c, self.idx[4], 5, g, self.idx[3], self.abc());
+                }
+            }
+        }
         self.wait_ms = if r.kind == 0 && !q.audio.is_empty() {
             ((q.audio.len() as f32 * 0.65 + 0.35) * 60000. / self.bpm() as f32) as u64
         } else {
             0
         };
         let r = self.quiz.as_mut().unwrap();
+        r.assisted = false;
+        r.mental = r.kind == 0 && self.p["mental"].yes();
+        if r.retry.is_some_and(|v| v.0 <= r.i) {
+            r.retry = None;
+            self.p["contrast"][&self.idx[4].to_string()] = V::Null;
+        }
+        let fingerprint = format!("{}|{:?}|{:?}|{:?}", q.ask, q.sig, q.staff, q.audio);
+        if !r.stimuli.contains(&fingerprint) {
+            r.stimuli.push(fingerprint)
+        }
         r.q = q;
         r.answer = None;
         self.replay();
@@ -946,14 +1026,21 @@ impl App {
     }
     pub fn answer(&mut self, k: i32) {
         let elapsed = self.elapsed_ms();
+        let abc = self.abc();
         let Some(r) = self.quiz.as_mut() else { return };
-        if r.finished || r.answer.is_some() || k >= r.q.opts.len() as i32 {
+        if r.finished || r.answer.is_some() || (r.mental && k >= 0) || k >= r.q.opts.len() as i32 {
             return;
         }
         r.answer = Some(k);
         r.elapsed = elapsed;
         let ok = k == r.q.right as i32;
-        if ok {
+        let day = date();
+        let verified = ok && !r.assisted;
+        if verified {
+            r.free += 1;
+        }
+        let id = crate::learning::record(&mut self.p, r, k, &day, self.idx[4], abc);
+        if verified {
             r.points += 1;
             if r.elapsed > 0 {
                 r.times.push(r.elapsed)
@@ -962,7 +1049,7 @@ impl App {
         if let Some(f) = r.q.tone.filter(|_| r.kind == 0) {
             let rec = &mut self.p["tones"][&f.to_string()];
             rec["attempts"] = rec["attempts"].n().saturating_add(1).into();
-            if ok {
+            if verified {
                 rec["right"] = rec["right"].n().saturating_add(1).into();
                 if elapsed > 0 {
                     let times = rec["times"].list();
@@ -971,25 +1058,14 @@ impl App {
                 }
             }
         }
-        if matches!(r.kind, 1 | 3 | 5) {
-            let v = &mut self.p["study"][&studyid(r.q.source)];
-            let rank = if ok {
-                if v["due"].s().is_empty() {
-                    0
-                } else {
-                    (v["rank"].n().clamp(-1, 4) + 1).min(4)
-                }
-            } else {
-                -1
-            };
-            v["rank"] = rank.into();
-            v["due"] = future(if rank < 0 { 0 } else { DATES[rank as usize] }).into()
+        if let Some(id) = id {
+            crate::learning::schedule(&mut self.p, id, verified, &day);
         }
-        if r.kind == 2 && ok {
+        if r.kind == 2 && verified {
             self.p["lab"]["steps"][&self.idx[2].to_string()]["understood"] = true.into()
         }
         self.p["answers"] = self.p["answers"].n().saturating_add(1).into();
-        if ok {
+        if verified {
             self.p["correct"] = self.p["correct"].n().saturating_add(1).into()
         }
         self.persist()
@@ -1031,26 +1107,32 @@ impl App {
                 self.idx[21],
                 if self.idx[18] == 5 { self.f } else { 0 }
             );
-            let streak = &mut self.p["speedStreak"][&key];
-            *streak = if r.points * 10 >= r.count * 9 {
-                streak.n().clamp(0, 2) + 1
-            } else {
-                0
-            }
-            .into();
+            let mixed = self.idx[18] != 5 && r.stimuli.len() > 1 && !self.p["mental"].yes();
+            crate::learning::pace(
+                &mut self.p,
+                &key,
+                &date(),
+                mixed,
+                r.free * 10 >= r.count * 9,
+            );
         }
+        v["unique"] = r.stimuli.len().into();
+        v["free"] = r.free.into();
         v["timed"] = r.times.len().into();
         v["metric"] = "reaction".into();
         v["score"] = r.points.into();
         v["total"] = r.count.into();
         v["ms"] = (median(&r.times) as usize).into();
         v["name"] = match r.kind {
+            0 if self.p["mental"].yes() => "Autoevaluación",
+            0 if self.idx[18] == 5 || r.stimuli.len() == 1 => "Ensayo dirigido",
             0 => KINDS[self.idx[4]],
             1 => "Teoría",
             2 => "Academia",
             4 => EARS[self.idx[9]],
             6 => "Lectura",
-            _ => "Repaso",
+            3 => "Quiz rápido",
+            _ => "Repaso pendiente",
         }
         .into();
         v["day"] = date().into();
@@ -1058,7 +1140,12 @@ impl App {
         h.insert(0, v);
         h.truncate(500);
         let (kind, points, count) = (r.kind, r.points, r.count);
-        if kind == 1 && points == 2 {
+        if kind == 0 && self.p["mental"].yes() {
+            self.celebrate(
+                "Autoevaluación terminada",
+                "Haz otra ronda sin pistas para medir tu precisión.",
+            );
+        } else if kind == 1 && points == 2 {
             self.quiz_credit();
             if self.p["done"].count() == 24 {
                 self.celebrate("¡Teoría completa!", "24 de 24 quizzes superados");
@@ -1254,6 +1341,9 @@ impl App {
         }
         if self.live && matches!(k, "tempo" | "line" | "metro" | "vol" | "cal" | "clearcal") {
             self.say("Detén la captura antes de cambiar el modelo o el tempo.");
+            return;
+        }
+        if self.recall_action(k) {
             return;
         }
         if self.study_action(a) {
@@ -1505,7 +1595,13 @@ impl App {
             "ans" => self.answer(d),
             "next" => self.advance(),
             "replay" => self.replay(),
-            "line" | "band" | "metro" | "tone" | "rhythm" => self.play(a),
+            "line" | "band" | "metro" | "tone" | "rhythm" => {
+                if k == "line" {
+                    self.study.selected = None;
+                    self.study.context = None;
+                }
+                self.play(a)
+            }
             "tap" => self.tap(),
             "note" => {
                 self.gesture = Some(d);
@@ -1588,7 +1684,10 @@ impl App {
                 self.drill = None;
                 self.idx[6] = wrap(self.idx[6], d, self.line.pages().len())
             }
-            "fret" => self.idx[17] = wrap(self.idx[17], d, 13),
+            "fret" => {
+                self.study.fret_target = None;
+                self.idx[17] = wrap(self.idx[17], d, 13)
+            }
             "mix" | "fx" => {
                 let i = (d.unsigned_abs() as usize) - 1;
                 let arr = if k == "mix" {
@@ -1701,7 +1800,7 @@ impl App {
                 }
             }
             "reset" => self.shuffle_scale(),
-            "import" | "export" | "music" | "wav" | "gif" | "print" => {
+            "metrics" | "import" | "export" | "music" | "wav" | "gif" | "print" => {
                 if let Err(e) = self.file(k) {
                     self.say(e)
                 }
@@ -1779,6 +1878,7 @@ impl App {
                 *self = fresh;
                 self.go(13);
             }
+            "metrics" => save(&path, &crate::learning::export_events(&self.p)).map_err(err)?,
             "export" => save(&path, &export(&self.p)).map_err(err)?,
             "music" => {
                 let a = bounded(&path, 1500000)?;

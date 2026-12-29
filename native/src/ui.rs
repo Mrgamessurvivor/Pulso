@@ -407,7 +407,7 @@ impl App {
                         LILAC,
                     );
                     d.t(257, 104, 870, "Velocidad de lectura", 34, FG, true);
-                    d.t(258,155,975,"Empieza sin límite. Acorta el tiempo cuando logres dos rondas con 9 de 10 aciertos.",19,DIM,false);
+                    d.t(258,155,975,"Empieza sin límite. Acorta la exposición tras dos días con al menos 90 % en tonos mezclados.",19,DIM,false);
                     d.card(257, 213, 985, 347);
                     for (i, (title, v, id)) in [
                         ("EJERCICIO", KINDS[k].to_string(), "kind"),
@@ -434,7 +434,32 @@ impl App {
                         ("begin", 0),
                         GREEN,
                     );
-                    d.para(608,455,595,78,"Responde con 1 – 4 y avanza con Enter. El tiempo visible oculta la pista. El límite cierra la pregunta.",18,DIM);
+                    d.btn(
+                        602,
+                        454,
+                        311,
+                        62,
+                        if self.p["mental"].yes() {
+                            "✓ Primero de memoria"
+                        } else {
+                            "Primero de memoria"
+                        },
+                        ("mental_first", 0),
+                        if self.p["mental"].yes() { ICE } else { SUB },
+                    );
+                    d.para(
+                        930,
+                        450,
+                        291,
+                        89,
+                        if self.p["mental"].yes() {
+                            "Piensa y revela sin reloj ni puntos."
+                        } else {
+                            "Teclas 1–4 para responder. Enter para avanzar."
+                        },
+                        16,
+                        DIM,
+                    );
                     d.card(257, 585, 985, 175);
                     legend(d, 282, 610, 700, "PARA ENTRENAR UNA TONALIDAD");
                     key(d, self, 283, 656, 264);
@@ -629,23 +654,26 @@ impl App {
                 LILAC,
             );
         }
-        if !self.msg.is_empty() && (!active || self.audio_notice) {
-            d.rect(315, 712, 880, 61, 14, ICE);
-            d.center(327, 713, 856, 59, &self.msg, 17, INK)
-        }
-        if self.readonly {
-            d.rect(251, 772, 986, 26, 6, RED);
-            d.center(
+        let notice = !self.msg.is_empty() && (!active || self.audio_notice);
+        let announce = notice || self.readonly || self.disk_error;
+        let linked = d.hit(
+            if announce { 253 } else { 632 },
+            800,
+            if announce { 163 } else { 237 },
+            34,
+            ("release", 0),
+        );
+        if !notice && !self.readonly && !self.disk_error {
+            d.btn(
                 251,
-                772,
-                986,
-                26,
-                "No se ha podido cargar el progreso. Exporta lo nuevo antes de cerrar.",
-                15,
-                INK,
-            )
+                795,
+                295,
+                41,
+                "Controles grandes · F7",
+                ("expand", 0),
+                SUB,
+            );
         }
-        let linked = d.hit(632, 800, 237, 34, ("release", 0));
         d.center(
             221,
             799,
@@ -659,6 +687,37 @@ impl App {
             16,
             if linked { GREEN } else { DIM },
         );
+        if notice || self.readonly || self.disk_error {
+            d.rect(224, 797, 758, 42, 0, BG);
+            d.center(
+                247,
+                798,
+                175,
+                37,
+                VERSION,
+                16,
+                if linked { GREEN } else { DIM },
+            );
+            let w = if self.study.return_to && matches!(page, 3 | 11) {
+                553
+            } else {
+                807
+            };
+            d.rect(428, 799, w, 36, 10, if notice { ICE } else { RED });
+            d.center(
+                433,
+                799,
+                w - 10,
+                36,
+                if notice {
+                    &self.msg
+                } else {
+                    "Progreso en modo lectura · exporta una copia antes de salir"
+                },
+                15,
+                INK,
+            );
+        }
         if !active && (page == 5 || page == 11 && !self.vault.details) {
             if !self.update.panel {
                 d.cursor = cursor;
@@ -944,6 +1003,8 @@ impl App {
         self.drill.unwrap_or_else(|| {
             if self.playing("line") || self.playing("guide") {
                 self.line.at(self.beat())
+            } else if self.page == 1 {
+                self.study.selected.unwrap_or(usize::MAX)
             } else {
                 usize::MAX
             }
@@ -1336,7 +1397,19 @@ impl App {
                 let r = n.iter().find(|q| q.m % 12 == p % 12);
                 let x0 = if j == 0 { 276 } else { (x + fret(j - 1)) / 2 };
                 let x1 = if j == 12 { 1221 } else { (x + fret(j + 1)) / 2 };
-                let b = d.hit(x0, y - 21, x1 - x0, 42, ("note", p));
+                let b = d.hit(
+                    x0,
+                    y - 21,
+                    x1 - x0,
+                    42,
+                    if self.study.fret_target.is_some() {
+                        ("find_pitch", m * 100 + j + start)
+                    } else {
+                        ("note", p)
+                    },
+                );
+                *d.labels.last_mut().unwrap() =
+                    format!("Cuerda {} · traste {}", note(*m, self.abc()), j + start);
                 let hi = self.gesture == Some(p) && self.hover.elapsed().as_millis() < 500
                     || self.note_index() != usize::MAX
                         && self.line.notes.get(self.note_index()) == Some(&p);
@@ -1381,15 +1454,31 @@ impl App {
         d.btn(487, 647, 211, 49, "Nota pedal", ("tone", 0), SUB);
         d.btn(712, 647, 213, 49, "Cambiar bajo", ("go", 14), SUB);
         d.btn(939, 647, 303, 49, "Guardar guía animada", ("gif", 0), LILAC);
-        d.t(
+        d.btn(
             257,
-            731,
-            982,
-            "Verde = tónica. Azul = notas de la escala. Pulsa cualquier traste para escucharlo.",
-            18,
-            DIM,
-            false,
+            715,
+            300,
+            54,
+            if self.study.fret_target.is_some() {
+                "Cambiar nota"
+            } else {
+                "Reto · otra cuerda"
+            },
+            ("fret_challenge", 0),
+            ICE,
         );
+        let text = if let Some((s, m)) = self.study.fret_target {
+            format!(
+                "Busca la misma altura que {} / {} en otra cuerda. Evita saltar una octava.",
+                note(s, self.abc()),
+                m - s
+            )
+        } else if self.f == 6 && self.idx[3] == 0 {
+            "Mi♯ suena como Fa. Es el séptimo grado de Fa♯ mayor y resuelve en Fa♯.".into()
+        } else {
+            "El verde señala la tónica. Pulsa un traste para escuchar la nota.".into()
+        };
+        d.para(579, 715, 654, 69, text, 17, DIM);
     }
     fn band_ui(&self, d: &mut Canvas) {
         let a = self.major();
@@ -1483,7 +1572,55 @@ impl App {
             ("band", 0),
             GREEN,
         );
-        d.para(568,683,660,80,"Baja el volumen del bajo guía y ocupa su lugar. Para escribir tus acordes elige «Mi progresión».",17,DIM);
+        if self.study.band_training {
+            d.btn(
+                552,
+                677,
+                391,
+                55,
+                "Marcar cierre · Espacio",
+                ("close_band", 0),
+                ICE,
+            );
+            d.btn(955, 677, 279, 55, "Salir del reto", ("end_band", 0), SUB);
+            d.label(257,740,980,44,"Marca el 1 al volver. Retira la guía gradualmente. Al cerrar a tiempo se desbloquea el cambio de tono.",16,DIM,500);
+        } else {
+            for i in 0..2 {
+                let g = crate::studio::guides(&a, i);
+                d.btn(
+                    550 + i as i32 * 221,
+                    678,
+                    211,
+                    55,
+                    format!(
+                        "{}  ·  {} {} {}",
+                        ["3–7–3", "7–3–7"][i],
+                        g[0].0,
+                        g[1].0,
+                        g[2].0
+                    ),
+                    ("voices", i as i32),
+                    if self.study.practice_voice == i {
+                        ICE
+                    } else {
+                        SUB
+                    },
+                );
+            }
+            d.btn(
+                995,
+                678,
+                247,
+                55,
+                "Reto · menos bajo",
+                ("fade_band", 0),
+                LILAC,
+            );
+            d.label(258,739,982,47,"Voces guía del ii–V–I mayor en el tono elegido. Escucha ambas líneas antes de retirar el bajo.",17,DIM,500);
+        }
+        if self.study.band_training {
+            d.btn(1004, 545, 232, 39, "Menos guía", ("fade_band", 0), LILAC);
+        }
     }
     fn rhythm_ui(&self, d: &mut Canvas) {
         let row = &self.c.rhythms[self.idx[10]];
@@ -1716,19 +1853,21 @@ impl App {
                         m.data.len() as f32 / RATE as f32
                     )
                 } else {
-                    "Pulsa una sola cuerda".into()
+                    crate::takes::signal(self.peak).into()
                 }
             } else {
                 if self.monitor.ready {
                     if self.monitor.limiting {
                         "Picos fuertes   ·   Si el rojo persiste, baja con −".into()
-                    } else if self.monitor.signal {
-                        "HX Stomp → Razer   ·   Señal de bajo".into()
                     } else {
-                        "HX Stomp → Razer   ·   Toca una cuerda".into()
+                        crate::takes::signal(self.monitor.input_peak()).into()
                     }
                 } else {
-                    "El afinador está apagado".into()
+                    if crate::takes::short_notes(&self.line, self.bpm()) {
+                        "Notas breves · solo se calificará el ritmo".into()
+                    } else {
+                        "Activa el afinador para comprobar la señal".into()
+                    }
                 }
             },
             18,
@@ -1775,7 +1914,29 @@ impl App {
                 DIM,
             )
         }
-        d.t(257, 708, 980, &self.reported, 17, ICE, true);
+        d.label(
+            257,
+            704,
+            983,
+            34,
+            &if self.reported.is_empty() && self.monitor.ready {
+                format!(
+                    "{}  ·  {}",
+                    self.monitor.profile(),
+                    self.monitor
+                        .gaps_per_min()
+                        .map(|v| format!("{v:.1} cortes/min"))
+                        .unwrap_or_default()
+                )
+            } else if !data.is_empty() {
+                format!("{} · {}", self.storage_label(slot), self.reported)
+            } else {
+                self.reported.clone()
+            },
+            16,
+            ICE,
+            600,
+        );
         d.btn(257, 743, 220, 39, "Calibrar · 8 negras", ("cal", 0), LILAC);
         d.btn(
             489,
@@ -2071,7 +2232,11 @@ impl App {
                 490,
                 y,
                 90,
-                format!("{} / {}", r["score"].n(), r["total"].n()),
+                if r["name"].s() == "Autoevaluación" {
+                    "Sin nota".into()
+                } else {
+                    format!("{} / {}", r["score"].n(), r["total"].n())
+                },
                 17,
                 GREEN,
                 true,
@@ -2160,7 +2325,21 @@ impl App {
             if due == 0 { ("begin", 3) } else { ("begin", 5) },
             GREEN,
         );
-        d.btn(580, 681, 319, 54, "Importar copia", ("import", 0), SUB);
+        d.btn(580, 681, 319, 54, "Exportar métricas", ("metrics", 0), SUB);
+        if let Some(v) = self.p["attemptsV2"].arr().last() {
+            let skill = v["skill"].n().to_string();
+            let n = &self.p["skillCounts"][&skill];
+            d.label(257,746,712,42,&format!("Última habilidad   ·   {} libres    {} asistidos    {} errores    {} fuera de tiempo",n["0"].n(),n["1"].n(),n["2"].n(),n["3"].n()),16,DIM,500);
+        }
+        d.btn(
+            978,
+            746,
+            264,
+            40,
+            "Revisar tarjetas antiguas",
+            ("revalidate", 0),
+            SUB,
+        );
         d.btn(914, 681, 328, 54, "Exportar progreso", ("export", 0), SUB)
     }
     fn round_ui(&self, d: &mut Canvas, r: &Round) {
@@ -2168,8 +2347,12 @@ impl App {
         let n = self.elapsed_ms();
         let flash = FLASH[self.idx[20]];
         let limit = LIMIT[self.idx[19]];
-        let masked =
-            r.kind == 0 && flash > 0 && n >= flash && r.answer.is_none() && q.audio.is_empty();
+        let masked = r.kind == 0
+            && !r.assisted
+            && flash > 0
+            && n >= flash
+            && r.answer.is_none()
+            && q.audio.is_empty();
         d.t(
             257,
             112,
@@ -2188,13 +2371,29 @@ impl App {
         d.bar(257, 169, 985, r.i as f32 / r.count as f32, GREEN);
         d.card(257, 203, 985, 554);
         if r.finished {
-            d.center(286, 246, 923, 40, "RONDA COMPLETADA", 18, DIM);
+            d.center(
+                286,
+                246,
+                923,
+                40,
+                if r.kind == 0 && self.p["mental"].yes() {
+                    "AUTOEVALUACIÓN · SIN PUNTOS"
+                } else {
+                    "RONDA COMPLETADA"
+                },
+                18,
+                DIM,
+            );
             d.center(
                 286,
                 300,
                 923,
                 106,
-                format!("{} / {}", r.points, r.count),
+                if r.kind == 0 && self.p["mental"].yes() {
+                    format!("{} repasadas", r.count)
+                } else {
+                    format!("{} / {}", r.points, r.count)
+                },
                 74,
                 GREEN,
             );
@@ -2225,7 +2424,7 @@ impl App {
                 } else if r.kind == 1 {
                     "Repasa el ejemplo y vuelve a intentarlo. Para avanzar necesitas dos aciertos."
                 } else if r.points == r.count {
-                    "Muy bien. Prueba otra tonalidad o reduce el tiempo."
+                    "Prueba el mismo reto en otra tonalidad y vuelve mañana sin pistas."
                 } else {
                     "Vuelve al ejemplo y explica tus errores en voz alta."
                 },
@@ -2287,9 +2486,21 @@ impl App {
         } else if !q.audio.is_empty() {
             d.btn(628, 327, 245, 54, "Escuchar de nuevo", ("replay", 0), ICE)
         } else {
-            d.center(288, 294, 920, 110, "Elige una respuesta", 21, DIM)
+            d.center(
+                288,
+                294,
+                920,
+                110,
+                if r.mental {
+                    "Piensa en la respuesta"
+                } else {
+                    "Elige una respuesta"
+                },
+                21,
+                DIM,
+            )
         }
-        if r.kind == 0 && limit > 0 && r.answer.is_none() {
+        if r.kind == 0 && !r.mental && limit > 0 && r.answer.is_none() {
             d.rect(
                 303,
                 444,
@@ -2298,6 +2509,27 @@ impl App {
                 3,
                 SUN,
             )
+        }
+        if r.mental && r.answer.is_none() {
+            d.center(
+                298,
+                490,
+                907,
+                50,
+                "Di la respuesta en voz alta antes de comprobarla.",
+                21,
+                FG,
+            );
+            d.btn(
+                540,
+                555,
+                410,
+                54,
+                "Revelar · sin puntuación",
+                ("reveal", 0),
+                LILAC,
+            );
+            return;
         }
         for (j, s) in q.opts.iter().enumerate() {
             let c = if r.answer.is_some() && q.right == j {
@@ -2325,7 +2557,11 @@ impl App {
                 660,
                 format!(
                     "{}    ·    {} ms",
-                    if ok {
+                    if v == -2 {
+                        "Autoevaluación · sin puntuación"
+                    } else if ok && r.assisted {
+                        "Acierto con ayuda · vuelve sin pista"
+                    } else if ok {
                         "¡Correcto!"
                     } else if v < 0 {
                         "Se acabó el tiempo"
@@ -2353,15 +2589,44 @@ impl App {
                 GREEN,
             )
         } else {
-            d.center(
+            d.btn(
                 286,
-                638,
-                925,
-                55,
-                "Teclas 1 – 4 para responder     ·     Enter para avanzar",
+                629,
+                286,
+                49,
+                "Responder de memoria",
+                ("mental", 0),
+                SUB,
+            );
+            d.btn(
+                586,
+                629,
+                267,
+                49,
+                if r.assisted {
+                    "Con ayuda"
+                } else {
+                    "Pedir pista"
+                },
+                ("cue", 0),
+                if r.assisted { LILAC } else { SUB },
+            );
+            d.center(
+                867,
+                625,
+                330,
+                53,
+                if r.kind == 0 && self.idx[18] == 5 {
+                    "Ensayo dirigido"
+                } else {
+                    "1 – 4 para responder"
+                },
                 17,
                 DIM,
-            )
+            );
+            if r.assisted {
+                d.label(286, 686, 920, 54, &q.why, 16, ICE, 500);
+            }
         }
     }
 }

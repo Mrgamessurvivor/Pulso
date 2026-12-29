@@ -208,15 +208,17 @@ pub fn staff(
             });
             let hinted = l.plan.hint == Some(i);
             if hinted || (!hidden && l.plan.hint.is_none()) {
-                d.center(
-                    u - space / 2,
-                    y + h - 49,
-                    space,
-                    23,
-                    l.display(i, abc),
-                    17,
-                    c,
-                );
+                if !l.plan.only_fret || hinted {
+                    d.center(
+                        u - space / 2,
+                        y + h - 49,
+                        space,
+                        23,
+                        l.display(i, abc),
+                        17,
+                        c,
+                    );
+                }
                 if (tabs || hinted) && annotation.is_none() {
                     d.center(
                         u - space / 2,

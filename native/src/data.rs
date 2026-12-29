@@ -28,6 +28,29 @@ pub fn home() -> PathBuf {
         installed_profile()
     }
 }
+pub fn previous(path: &Path) -> PathBuf {
+    path.with_extension("anterior.json")
+}
+pub fn profile(path: &Path) -> Option<V> {
+    if fs::metadata(path).ok()?.len() > 12_000_000 {
+        return None;
+    }
+    read(&fs::read_to_string(path).ok()?)
+}
+pub fn save_profile(path: &Path, p: &V) -> io::Result<()> {
+    let s = export(p);
+    if read(&s).is_none() {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    if path.try_exists()? {
+        let old = profile(path).ok_or(io::ErrorKind::InvalidData)?;
+        if old == *p {
+            return Ok(());
+        }
+        save(&previous(path), &export(&old))?;
+    }
+    save(path, &s)
+}
 pub fn save(path: &Path, data: &str) -> io::Result<()> {
     save_bytes(path, data.as_bytes())
 }

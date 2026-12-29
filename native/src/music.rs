@@ -307,7 +307,11 @@ impl Q {
             mode
         };
         let n = scale(k, &c.scales[mode], true, abc);
-        let d = pick(n.len());
+        let d = if kind == 5 && k == 6 && mode == 0 && pick(3) == 0 {
+            6
+        } else {
+            pick(n.len())
+        };
         let names: Vec<_> = n.iter().map(|x| x.label.clone()).collect();
         let topic = format!("{} · {}", n[0].label, c.scales[mode][0]);
         let explain = format!("{}    {}", topic, names.join("  "));
@@ -340,14 +344,27 @@ impl Q {
                 &why,
             ),
             4 => {
-                let j = if k == 0 { 1 } else { k };
+                let j = k;
                 let b = signs(j, abc);
-                Self::new(
-                    &format!("¿Qué signo se añade al final de {}?", tag(j)),
-                    b.last().unwrap(),
-                    signs(j.signum() * 7, abc),
-                    &b.join("    "),
-                )
+                if k == 0 {
+                    Self::new(
+                        &format!("¿Qué signo se añade en {} mayor?", a[0].label),
+                        "Ninguno",
+                        vec![
+                            signs(1, abc)[0].clone(),
+                            signs(-1, abc)[0].clone(),
+                            signs(2, abc)[1].clone(),
+                        ],
+                        &why,
+                    )
+                } else {
+                    Self::new(
+                        &format!("¿Qué signo se añade al final de {}?", tag(j)),
+                        b.last().unwrap(),
+                        signs(j.signum() * 7, abc),
+                        &b.join("    "),
+                    )
+                }
             }
             5 => Self::new(
                 &format!("{topic}    ·    ¿Cuál es el grado {}?", n[d].deg),
@@ -407,6 +424,13 @@ impl Q {
                 q
             }
         };
+        if k == 6 && mode == 0 && matches!(kind, 5..=7) {
+            result.why += if abc {
+                " · E♯ suena como F. Es el grado 7 y resuelve en F♯."
+            } else {
+                " · Mi♯ suena como Fa. Es el grado 7 y resuelve en Fa♯."
+            };
+        }
         result.tone = Some(k);
         result
     }

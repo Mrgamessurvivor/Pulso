@@ -331,11 +331,19 @@ impl Drop for Midi {
     }
 }
 // YIN cumulative mean difference with parabolic interpolation
+pub const FULL_WINDOW: usize = 3584;
 pub fn detect(data: &[i16]) -> Option<(i32, f32)> {
-    if data.len() < 3584 {
+    if data.len() < FULL_WINDOW {
         return None;
     }
-    let s: Vec<_> = data[data.len() - 3584..]
+    estimate(data)
+}
+pub fn estimate(data: &[i16]) -> Option<(i32, f32)> {
+    if data.len() < 1850 {
+        return None;
+    }
+    let short = data.len() < FULL_WINDOW;
+    let s: Vec<_> = data[data.len().saturating_sub(FULL_WINDOW)..]
         .iter()
         .step_by(2)
         .map(|&v| v as f32)
@@ -347,15 +355,18 @@ pub fn detect(data: &[i16]) -> Option<(i32, f32)> {
     let mut sum = 0.;
     for k in 1..420 {
         let mut v = 0.;
-        for i in 0..1200 {
+        for i in 0..1200.min(s.len() - 420) {
             v += (s[i] - s[i + k]).powi(2)
         }
         sum += v;
         a[k] = v * k as f32 / sum.max(1.);
-        if k > 30 && a[k - 1] < 0.18 && a[k] > a[k - 1] {
+        if k > 30 && a[k - 1] < (if short { 0.10 } else { 0.18 }) && a[k] > a[k - 1] {
             let (l, m, r) = (a[k - 2], a[k - 1], a[k]);
             let t = (k - 1) as f32 + 0.5 * (l - r) / (l - 2. * m + r).max(0.0000001);
             let p = 69. + 12. * (RATE as f32 / (2. * t * 440.)).log2();
+            if short && (s.len() as f32 / t < 3. || (p - p.round()).abs() > 0.33) {
+                return None;
+            }
             return Some((p.round() as i32, (p - p.round()) * 100.));
         }
     }

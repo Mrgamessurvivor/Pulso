@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 pub struct Plan {
     pub lesson: Option<usize>,
     pub hint: Option<usize>,
+    pub only_fret: bool,
     pub annotations: Vec<String>,
     pub voices: Vec<(f32, f32, i32)>,
     pub repeat: usize,
@@ -25,6 +26,13 @@ pub struct Study {
     pub variant: bool,
     pub panel: bool,
     pub help: usize,
+    pub selected: Option<usize>,
+    pub stand: bool,
+    pub context: Option<(usize, usize)>,
+    pub practice_voice: usize,
+    pub fret_target: Option<(i32, i32)>,
+    pub band_training: bool,
+    pub band_closed: bool,
     pub accent: Option<i32>,
     pub reading: usize,
     pub return_to: bool,
@@ -51,6 +59,9 @@ impl Study {
         self.variant = false;
         self.panel = false;
         self.help = 0;
+        self.selected = None;
+        self.stand = false;
+        self.context = None;
         self.accent = None;
         self.cut = None;
         self.resume = None;
@@ -338,6 +349,9 @@ impl App {
     }
     pub fn study_action(&mut self, (id, z): Act) -> bool {
         self.study.touch();
+        if self.studio_action(id, z) {
+            return true;
+        }
         if self.takes_action(id, z) {
             return true;
         }
@@ -447,6 +461,9 @@ impl App {
                 self.stop();
             }
             "route_page" => {
+                self.study.selected = None;
+                self.study.reveal = false;
+                self.study.context = None;
                 self.stop();
                 self.end_follow();
                 self.idx[6] = crate::app::wrap(self.idx[6], z, self.line.pages().len());
@@ -466,6 +483,13 @@ impl App {
             }
             "hint_once" => {
                 self.study.reveal = !self.study.reveal;
+                if self.study.reveal {
+                    self.score_hint(
+                        self.study
+                            .selected
+                            .unwrap_or(self.line.pages()[self.idx[6] % self.line.pages().len()]),
+                    );
+                }
                 self.p["skills"][&i.to_string()]["helpLevel"] = self.study.help.into();
                 self.p["skills"][&i.to_string()]["hint"] = date().into();
             }
@@ -546,7 +570,6 @@ impl App {
     }
 }
 
-use crate::visual::staff;
 impl App {
     fn goal_text(&self, i: usize, original: &str) -> String {
         let l = &self.line;
@@ -570,6 +593,10 @@ impl App {
     pub fn practice_ui(&self, d: &mut Canvas, r: &[&str]) {
         let i = self.idx[1];
         let l = &self.line;
+        if self.study.stand {
+            self.stand_ui(d);
+            return;
+        }
         d.select(257, 99, 355, r[0], "chapter");
         d.select(622, 99, 247, format!("Lección {} de 24", i + 1), "lesson");
         d.btn(
@@ -581,8 +608,11 @@ impl App {
             ("tools", 0),
             if self.study.panel { LILAC } else { SUB },
         );
-        d.btn(1052, 99, 190, 42, "Quiz de lección", ("begin", 1), GREEN);
-        d.label(257, 148, 735, 53, r[1], 28, FG, 700);
+        d.btn(1052, 99, 190, 42, "Quiz de lección", ("begin", 1), SUB);
+        d.label(257, 148, 536, 53, r[1], 28, FG, 700);
+        if !self.study.panel {
+            d.btn(806, 153, 183, 42, "Modo atril", ("stand", 0), SUB);
+        }
         if self.study.help > 0 && !self.study.panel {
             d.btn(
                 1002,
@@ -598,7 +628,7 @@ impl App {
                 SUN,
             );
         } else if i < 4 {
-            d.btn(1002, 153, 240, 42, "Jugar  ·  5 retos", ("g_hub", 0), LILAC);
+            d.btn(1002, 153, 240, 42, "Jugar  ·  5 retos", ("g_hub", 0), SUB);
         } else {
             d.btn(
                 1002,
@@ -617,7 +647,11 @@ impl App {
         d.card(257, 208, 985, 154);
         d.para(276, 222, 459, 131, r[3], 17, FG);
         d.rect(749, 225, 1, 119, 0, EDGE);
-        d.para(764, 222, 464, 131, self.goal_text(i, r[4]), 17, ICE);
+        if let Some(k) = self.study.selected.filter(|&k| k < l.notes.len()) {
+            self.position_ui(d, k);
+        } else {
+            d.para(764, 222, 464, 131, self.goal_text(i, r[4]), 17, ICE);
+        }
         let pages = l.pages();
         let selected = self.note_index();
         let page = if selected == usize::MAX {
@@ -634,27 +668,17 @@ impl App {
         } else {
             l.bar_of(pages[page])
         };
-        let status = if running && b >= 0. {
-            format!(
-                "Compás {bar} de {}   ·   Pulso {} de 4{}",
-                if preview { 1 } else { l.bars() },
-                (b.floor() as i32) % 4 + 1,
-                if preview { "   ·   Ejemplo" } else { "" }
-            )
-        } else if running && b < 0. {
-            format!("Entrada   ·   {} clics para empezar", (-b).ceil() as i32)
-        } else if preview {
-            "Ejemplo   ·   1 compás".into()
+        let status = if running {
+            crate::studio::counter(b, l.meter, l.preview_len(preview))
         } else {
             format!(
-                "Compás {} de {}   ·   {} pulsos{}",
-                bar,
+                "Compás {bar} de {}   ·   {} pulsos{}",
                 l.bars(),
                 l.len(),
                 if i >= 22 {
                     format!("   ·   {}", KEY_NAMES[self.study.key as usize])
                 } else {
-                    "".into()
+                    String::new()
                 }
             )
         };
@@ -727,32 +751,7 @@ impl App {
                 ICE,
             );
         }
-        let mut hinted;
-        let score = if self.study.reveal {
-            hinted = l.clone();
-            hinted.plan.hint = Some(if selected == usize::MAX {
-                pages[page]
-            } else {
-                selected
-            });
-            &hinted
-        } else {
-            l
-        };
-        staff(
-            d,
-            score,
-            257,
-            412,
-            985,
-            178,
-            selected,
-            self.study.help == 2 && !self.study.reveal,
-            self.study.help == 0,
-            self.abc(),
-            self.strings(),
-            pages[page],
-        );
+        self.lesson_score(d, 257, 412, 985, 178, pages[page], selected);
         let repeat = self.repeat;
         for (x, w, label, act, c) in [
             (
@@ -760,13 +759,17 @@ impl App {
                 153,
                 if running {
                     "Detener"
-                } else if l.plan.repeat > 1 && l.plan.preview < l.notes.len() {
-                    "Ejemplo"
+                } else if self.study.context.is_some() {
+                    "Compás entero"
                 } else {
-                    "Escuchar"
+                    "Un compás"
                 },
-                if running { ("stop", 0) } else { ("line", 0) },
-                if running { SUN } else { GREEN },
+                if running {
+                    ("stop", 0)
+                } else {
+                    ("full_bar", 0)
+                },
+                if running { SUN } else { SUB },
             ),
             (420, 191, "Con entrada", ("line", 1), SUB),
             (
@@ -774,21 +777,21 @@ impl App {
                 99,
                 "Clic",
                 ("click", 0),
-                if self.click { GREEN } else { SUB },
+                if self.click { ICE } else { SUB },
             ),
             (
                 730,
                 126,
                 "Repetir",
                 ("repeat", 0),
-                if repeat { GREEN } else { SUB },
+                if repeat { ICE } else { SUB },
             ),
             (
                 866,
                 179,
-                ["Pistas · Todas", "Solo nombres", "Sin pistas"][self.study.help],
+                ["Pistas · Todas", "Solo trastes", "Sin pistas"][self.study.help],
                 ("mask", 0),
-                if self.study.help == 0 { GREEN } else { SUB },
+                SUB,
             ),
             (1055, 187, "Mis tomas", ("route_record", 0), SUB),
         ] {
@@ -982,15 +985,8 @@ impl App {
                         SUB,
                     );
                 }
-                d.btn(
-                    895,
-                    y,
-                    315,
-                    49,
-                    "Re dórico con pedal",
-                    ("scale_jump", 0),
-                    ICE,
-                );
+                d.btn(815, y, 196, 49, "Re dórico", ("modes", 0), ICE);
+                d.btn(1020, y, 194, 49, "Re frigio", ("modes", 1), LILAC);
             }
             9 | 11 | 21 => d.btn(
                 282,
@@ -1044,7 +1040,7 @@ impl App {
             631,
             321,
             40,
-            "Practicar cambio difícil",
+            "Practicar dos notas",
             ("transition", 0),
             SUB,
         );
@@ -1061,7 +1057,16 @@ impl App {
             LILAC,
             700,
         );
-        d.para(282,679,908,78,"Una toma completa y limpia gana una estrella. La guía HX comprueba altura y orden. Para comprobar duración, silencios y pulso, graba en Mis tomas.",17,FG);
+        d.para(282,679,574,78,"Para ganar una estrella, graba una toma completa. Practica el pulso difícil con sus vecinos.",17,FG);
+        d.btn(
+            898,
+            686,
+            321,
+            52,
+            "Aislar pulso difícil",
+            ("isolate", 0),
+            ICE,
+        );
     }
 }
 
@@ -1210,10 +1215,14 @@ impl App {
         };
         format!(
             "{stat} {}",
-            if self.p["speedStreak"][&key].n() >= 2 {
-                "Dos rondas ≥ 90 %. Prueba menos tiempo si quieres."
+            if self.idx[18] != 5 && self.p["pace"][&key]["days"].n() >= 2 {
+                "Dos días ≥ 90 %. Acorta solo el tiempo visible."
             } else {
-                "Elige «Tono elegido» para practicar solo esta armadura."
+                if self.idx[18] == 5 {
+                    "Ensayo dirigido. Para avanzar mezcla tonos en dos días."
+                } else {
+                    "Busca 90 % sin ayuda en dos días antes de acortar la exposición."
+                }
             }
         )
     }

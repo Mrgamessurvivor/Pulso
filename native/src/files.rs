@@ -29,6 +29,7 @@ pub fn dialog(h: HWND, key: &str) -> Option<PathBuf> {
             ),
             "wav" => ("Audio WAV\0*.wav\0\0", "wav", "Guardar toma"),
             "gif" => ("Animación GIF\0*.gif\0\0", "gif", "Guardar ejercicio"),
+            "metrics" => ("Métricas anónimas\0*.json\0\0", "json", "Pulso-metricas"),
             _ => ("Progreso de Pulso\0*.json\0\0", "json", "Progreso"),
         };
         let filter = wide(filter);

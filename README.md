@@ -9,7 +9,7 @@
 </blockquote>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.1.2"><img alt="Versión 4.1.2" src="https://img.shields.io/badge/versi%C3%B3n-v4.1.2-c4fa68?style=flat-square"></a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.2.0"><img alt="Versión 4.2.0" src="https://img.shields.io/badge/versi%C3%B3n-v4.2.0-c4fa68?style=flat-square"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml"><img alt="Compilación y pruebas de Windows" src="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/blob/main/LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-7eddbc?style=flat-square"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-6cbaef?style=flat-square">
@@ -26,8 +26,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.2/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
-  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.2/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.1.2/SHA256SUMS.txt">Verificar archivos</a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.2.0/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
+  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.2.0/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.2.0/SHA256SUMS.txt">Verificar archivos</a>
 </p>
 
 <p align="center">
@@ -35,13 +35,17 @@
   <br><sub>Panel diario generado por <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/panel.yml">GitHub Actions</a> con datos del repositorio.</sub>
 </p>
 
-## Novedades de 4.1.2
+## Novedades de 4.2.0
 
-La pantalla de inicio de Windows destaca tu próxima lección, el tiempo de práctica y cuatro accesos rápidos. Las tarjetas aparecen en secuencia y el anillo de la meta diaria muestra cuánto llevas practicado.
+**Mi ruta** tiene una sola acción principal para empezar. Pulsa una nota para oírla y ver su posición. Usa **Modo atril** para ampliar la partitura y **Esc** para volver. El contador separa la entrada, el compás, el pulso y el total. En **Taller** puedes repetir el pulso difícil con sus vecinos.
 
-El menú resalta la sección activa. En **Progreso**, puedes repasar lo pendiente o empezar un quiz si estás al día. Activa **Ajustes → Reducir movimiento** para ver los controles directamente en su posición final.
+**Entrenar** distingue el ensayo dirigido, el repaso pendiente y las respuestas con ayuda. El progreso de memoria se acredita en días diferentes. **Diapasón** pide encontrar la misma altura en otra cuerda. **Banda de jazz** permite seguir dos voces guía y retirar el bajo por etapas.
 
-[Notas de la versión](native/RELEASE.md) · [Icono para Windows](native/assets/pulso.ico) · [Icono vectorial](docs/pulso.svg)
+**Mis tomas** compara los ataques que ambas interpretaciones tienen en común. Ante el silencio indica «Sin medida». Las notas muy cortas conservan la medición del ritmo y una orientación de altura cuando hay suficiente señal. **F7** muestra botones grandes y **F6** abre el menú de Windows.
+
+![Posición y partitura de la primera lección](native/docs/posicion420.png)
+
+[Estudio y comprobaciones de las 48 mejoras](native/VALIDACION-420.md) · [Notas de la versión](native/RELEASE.md) · [Icono para Windows](native/assets/pulso.ico) · [Icono vectorial](docs/pulso.svg)
 
 ## Practica a tu ritmo
 
@@ -53,7 +57,7 @@ El menú resalta la sección activa. En **Progreso**, puedes repasar lo pendient
 
 El botón amarillo solo aparece cuando hay una versión estable más reciente. Elige **Actualizar y reiniciar** o **Más tarde**. Si lo aplazas, la flecha te permite volver al aviso desde cualquier sección.
 
-![Inicio de Pulso 4.1.2](native/docs/estudio-412.png)
+![Partitura en modo atril](native/docs/atril420.png)
 
 Desde **Pulso 4.0.2**, un aviso indica si hay una versión estable nueva. En **Ajustes → Buscar actualizaciones**, selecciona **Actualizar y reiniciar**. Al volver a abrirse, Pulso confirma la versión instalada. Si usas una edición anterior, descarga el instalador una vez.
 
@@ -142,4 +146,4 @@ Se genera `build/Pulso.html` y su verificación `build/SHA256SUMS.txt`. También
 
 </details>
 
-<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.1.2">Pulso · v4.1.2</a></p>
+<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.2.0">Pulso · v4.2.0</a></p>

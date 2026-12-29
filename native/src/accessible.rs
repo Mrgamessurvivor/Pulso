@@ -23,6 +23,14 @@ impl State {
                 .unwrap_or_default(),
             "monitor" => format!("Oír bajo, {}", on(a.monitor.active())),
             "metro" => format!("Metrónomo, {}", on(a.playing("metro"))),
+            "mask" if a.page == 1 => format!(
+                "Pistas, {}",
+                ["nombres y trastes", "solo trastes", "ocultas"][a.study.help]
+            ),
+            "stand" => format!("Modo atril, {}", on(a.study.stand)),
+            "tools" if a.study.panel => "Taller, abierto, volver a la partitura".into(),
+            "hint_once" => format!("Pista de una nota, {}", on(a.study.reveal)),
+
             "click" => format!("Clic, {}", on(a.click)),
             "repeat" => format!("Repetir, {}", on(a.repeat)),
             "release" => VERSION.into(),
@@ -111,5 +119,102 @@ impl State {
             self.c.spoken = text;
             SetWindowTextW(h, wide(&self.c.spoken).as_ptr());
         }
+    }
+}
+
+impl State {
+    fn ordered(&self) -> Vec<usize> {
+        let mut out: Vec<_> = (0..self.c.hits.len())
+            .filter(|&i| !self.description(i).is_empty())
+            .collect();
+        out.sort_by_key(|&i| {
+            let h = self.c.hits[i];
+            (
+                if h.x < 221 {
+                    3
+                } else if h.y < 80 {
+                    2
+                } else if h.y >= 795 {
+                    1
+                } else {
+                    0
+                },
+                h.y / 10,
+                h.x,
+            )
+        });
+        out
+    }
+    pub fn tab(&mut self, rev: bool) {
+        let order = self.ordered();
+        let n = order.len();
+        if n == 0 {
+            return;
+        }
+        let i = order.iter().position(|&i| i == self.c.focus);
+        self.c.focus = order[i
+            .map(|i| app::wrap(i, if rev { -1 } else { 1 }, n))
+            .unwrap_or(if rev { n - 1 } else { 0 })];
+    }
+    pub fn expanded(&mut self) {
+        let Some(page) = self.app.large else { return };
+        if self.app.update.panel || self.app.update.busy || self.app.menu.is_some() {
+            self.app.large = None;
+            return;
+        }
+        let batch = 10;
+        let entries: Vec<_> = self
+            .ordered()
+            .into_iter()
+            .filter(|&i| self.c.hits[i].a.0 != "expand")
+            .map(|i| (self.c.hits[i].a, self.description(i)))
+            .collect();
+        let pages = entries.len().div_ceil(batch).max(1);
+        let page = page.min(pages - 1);
+        self.app.large = Some(page);
+        let d = &mut self.c;
+        d.hits.clear();
+        d.labels.clear();
+        d.lesson();
+        d.rect(0, 0, 1280, 840, 0, BG);
+        d.label(
+            260,
+            98,
+            838,
+            62,
+            &format!("Controles grandes    /    {} de {}", page + 1, pages),
+            28,
+            FG,
+            700,
+        );
+        let mut frames = d.frames.iter().copied().collect::<Vec<_>>();
+        frames.sort_unstable();
+        if !frames.is_empty() {
+            d.label(270,154,926,38,&format!("F6 · Menú de Windows      ·      Tab para recorrer      ·      Pintura p95 {:.1} ms",frames[(frames.len()*95).div_ceil(100)-1]as f32/1000.),17,DIM,500);
+        }
+        for (i, (act, label)) in entries
+            .into_iter()
+            .skip(page * batch)
+            .take(batch)
+            .enumerate()
+        {
+            d.btn(
+                260 + (i % 2) as i32 * 491,
+                205 + (i / 2) as i32 * 94,
+                477,
+                83,
+                label,
+                act,
+                SUB,
+            );
+        }
+        if page > 0 {
+            d.btn(260, 696, 300, 84, "Anterior", ("more", -1), LILAC);
+        }
+        if page + 1 < pages {
+            d.btn(575, 696, 314, 84, "Siguiente", ("more", 1), ICE);
+        }
+        d.btn(904, 696, 316, 84, "Volver · Esc", ("collapse", 0), GREEN);
+        d.finish();
     }
 }

@@ -101,6 +101,7 @@ pub const RELEASE: &str = concat!(
     env!("CARGO_PKG_VERSION")
 );
 pub struct Canvas {
+    pub frames: std::collections::VecDeque<u32>,
     pub layout: crate::paint::Layout,
     pub dc: HDC,
     g: *mut GpGraphics,
@@ -180,6 +181,7 @@ impl Canvas {
                 fonts: vec![],
                 hits: vec![],
                 labels: vec![],
+                frames: Default::default(),
                 spoken: String::new(),
                 cursor: (-1, -1),
                 focus: usize::MAX,
@@ -237,6 +239,14 @@ impl Canvas {
         } else {
             draw(self);
         }
+    }
+    pub fn zoom_notation(&mut self, x: i32, y: i32, zoom: f32, draw: impl FnOnce(&mut Self)) {
+        let (sx, sy, ox, oy, local) = (self.s, self.sy, self.ox, self.oy, self.local);
+        self.transform(sx * zoom, sy * zoom, ox + sx * x as f32, oy + sy * y as f32);
+        self.local = true;
+        draw(self);
+        self.local = local;
+        self.transform(sx, sy, ox, oy)
     }
     pub fn portrait(&self) -> bool {
         self.w * 5 < self.h * 6
@@ -730,7 +740,13 @@ impl Canvas {
     }
     pub fn btn(&mut self, x: i32, y: i32, w: i32, h: i32, label: impl AsRef<str>, a: Act, c: u32) {
         let over = self.hit(x, y, w, h, a);
-        *self.labels.last_mut().unwrap() = match label.as_ref() {
+        let checked = matches!(a.0, "click" | "repeat" | "tabs" | "mask") && c != SUB;
+        let label = if checked {
+            format!("✓ {}", label.as_ref())
+        } else {
+            label.as_ref().to_owned()
+        };
+        *self.labels.last_mut().unwrap() = match label.as_str() {
             "‹" => "Anterior".into(),
             "›" => "Siguiente".into(),
             "+" => "Aumentar".into(),
@@ -747,7 +763,7 @@ impl Canvas {
             c
         };
         // Small stepper arrows share the background of the segmented control.
-        let arrow = w <= 36 && matches!(label.as_ref(), "‹" | "›");
+        let arrow = w <= 36 && matches!(label.as_str(), "‹" | "›");
         if !arrow || c != SUB || over {
             self.control(x, y, w, h, bg);
         }

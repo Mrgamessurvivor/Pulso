@@ -271,6 +271,23 @@ impl App {
     }
     pub fn lesson_coach(&self, d: &mut Canvas, tip: &str) {
         let i = self.idx[1];
+        let compact =
+            self.p["coach"]["hidden"][&i.to_string()].yes() && self.coach.follow.is_none();
+        if compact {
+            d.card(257, 670, 985, 104);
+            d.label(277, 692, 450, 53, "Practica a tu ritmo", 20, FG, 600);
+            d.btn(732, 698, 234, 48, "Seguir con HX", ("coach_hx", 0), SUB);
+            d.btn(
+                978,
+                698,
+                244,
+                48,
+                "Recuperar guía",
+                ("coach_toggle", 0),
+                ICE,
+            );
+            return;
+        }
         let done = self.p["done"].arr().contains(&i.into());
         let first = !self.p["coach"]["introduced"].yes() && !done;
         let step = self.route_step();
@@ -341,7 +358,7 @@ impl App {
             advice="Escucha y sigue la nota verde. Después practica con tu bajo o juega. Para pasar de lección, acierta las dos preguntas del quiz.".into();
             (
                 "Bienvenido a tu ruta   ·   Escucha, practica y comprueba".into(),
-                "Empezar a escuchar",
+                "Escuchar ejemplo",
                 ("coach_intro", 0),
             )
         } else if step == 0 {
@@ -407,10 +424,11 @@ impl App {
                 cta
             },
             if listening { ("stop", 0) } else { action },
-            if follow { ICE } else { LILAC },
+            if follow { ICE } else { GREEN },
         );
         if !follow {
-            d.btn(1001, 730, 222, 39, "Seguir con HX", ("coach_hx", 0), SUB);
+            d.btn(1001, 730, 118, 39, "Seguir HX", ("coach_hx", 0), SUB);
+            d.btn(1126, 730, 97, 39, "Omitir", ("coach_toggle", 0), SUB);
         } else {
             d.center(1001, 730, 222, 39, "Solo altura y orden", 16, ICE);
         }

@@ -351,18 +351,16 @@ impl App {
         }
         if self.update_blocked() {
             self.update.close();
-            self.say(if self.monitor.active() {
+            self.say(if self.pending() {
+                "Hay tomas pendientes. Guárdalas en WAV antes de actualizar."
+            } else if self.monitor.active() {
                 "Apaga la escucha en vivo antes de actualizar."
             } else {
                 "Termina la ronda o la captura y guarda tu trabajo antes de actualizar."
             });
             return;
         }
-        if self.pending() && !self.save_all() {
-            self.update.close();
-            return;
-        }
-        let takes = "";
+
         let is_installed = install::location()
             .ok()
             .map(|p| p.join("Pulso.exe"))
@@ -379,9 +377,9 @@ impl App {
         // Settings, portable installs and takes in memory need extra context.
         let prompted = self.update.panel || self.update.notice;
         self.update.close();
-        if !prompted || !takes.is_empty() || !is_installed {
+        if !prompted || !is_installed {
             let question=format!(
-                "¿Actualizar a Pulso v{} y reiniciar? Se guardará tu progreso y se verificará el instalador de GitHub antes de cerrar.{mode}{takes}",
+                "¿Actualizar a Pulso v{} y reiniciar? Se guardará tu progreso y se verificará el instalador de GitHub antes de cerrar.{mode}",
                 release.version
             );
             if !files::confirm(self.window, &question) {
@@ -390,7 +388,7 @@ impl App {
         }
         self.stop();
         self.persist();
-        if data::save(&data::home(), &data::export(&self.p)).is_err() {
+        if self.disk_error {
             self.say("No se pudo guardar el progreso. Actualización cancelada.");
             return;
         }
@@ -425,6 +423,9 @@ impl App {
         self.update.busy = false;
         match message {
             Ok(Message::Checked(r)) => self.update.checked(r),
+            Ok(Message::Ready(_, _)) if self.update_blocked() => {
+                self.say("Sesión pendiente. Revisa tus tomas antes de actualizar.")
+            }
             Ok(Message::Ready(r, path)) => match launch(&path, &r) {
                 Ok(()) => self.update.restart = true,
                 Err(e) => {
@@ -442,8 +443,10 @@ impl App {
         }
         true
     }
-    fn update_blocked(&self) -> bool {
+    pub(crate) fn update_blocked(&self) -> bool {
         self.readonly
+            || self.pending()
+            || self.disk_error
             || self.mic.is_some()
             || self.monitor.active()
             || self.journal.is_some()
@@ -459,6 +462,7 @@ impl App {
         };
         if self.update.announced.as_deref() == Some(&r.version)
             || self.update_blocked()
+            || self.large.is_some()
             || self.menu.is_some()
             || self.update.panel
             || self.update.notice
