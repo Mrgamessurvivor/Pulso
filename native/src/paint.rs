@@ -161,6 +161,9 @@ impl Motion {
             self.fade = Some(Instant::now());
         }
     }
+    pub fn active(&self) -> bool {
+        self.blending() || !self.highlights.is_empty()
+    }
     pub fn blending(&self) -> bool {
         self.fade.is_some()
     }

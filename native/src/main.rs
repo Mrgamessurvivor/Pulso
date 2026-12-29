@@ -5,6 +5,8 @@ mod accessible;
 mod app;
 mod audio;
 mod automation;
+mod caption;
+mod clock;
 mod coach;
 mod data;
 mod draw;
@@ -54,7 +56,9 @@ impl State {
         self.target(self.c.cursor).map(|b| b.a)
     }
     fn point(&self, x: i32, y: i32) -> (i32, i32) {
-        self.c.layout.logical(x, y)
+        self.c
+            .layout
+            .logical(x, y - caption::height(self.app.window))
     }
     fn track(&mut self, l: isize) {
         self.c.cursor = self.point(l as i16 as i32, (l >> 16) as i16 as i32)
@@ -108,7 +112,7 @@ impl State {
         }
         for hit in dirty.into_iter().flatten() {
             if !matches!(hit.a, ("shield", _) | ("dismiss", -1)) {
-                InvalidateRect(h, &paint::damage(self.c.layout, hit), 0);
+                InvalidateRect(h, &caption::shift(h, paint::damage(self.c.layout, hit)), 0);
             }
         }
     }
@@ -130,7 +134,9 @@ impl State {
                 unsafe {
                     let mut p = POINT::default();
                     if GetCursorPos(&mut p) != 0 && ScreenToClient(self.app.window, &mut p) != 0 {
-                        next.cursor = next.layout.logical(p.x, p.y);
+                        next.cursor = next
+                            .layout
+                            .logical(p.x, p.y - caption::height(self.app.window));
                     }
                 }
             }
@@ -525,27 +531,51 @@ impl State {
             }
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
+                // Windows may clip rcPaint to an empty rectangle on the off-screen
+                // QA window. Still exercise the full rendering path in that test.
+                #[cfg(test)]
+                let mut requested = RECT::default();
+                #[cfg(test)]
+                GetUpdateRect(h, &mut requested, 0);
                 let dc = BeginPaint(h, &mut ps);
+                #[cfg(test)]
+                if ps.rcPaint.bottom <= ps.rcPaint.top || ps.rcPaint.right <= ps.rcPaint.left {
+                    ps.rcPaint = requested;
+                }
                 let fading = self.c.motion.blending();
                 let mut client = RECT::default();
                 GetClientRect(h, &mut client);
+                let offset = caption::height(h);
+                if offset > 0 && ps.rcPaint.top < offset {
+                    caption::paint(h, dc, self.app.page, self.app.p["dark"].yes())
+                }
+                let mut dirty = ps.rcPaint;
+                client.bottom -= offset;
+                dirty.top = (dirty.top - offset).max(0);
+                dirty.bottom -= offset;
                 if client.right > 0
                     && client.bottom > 0
-                    && ps.rcPaint.right > ps.rcPaint.left
-                    && ps.rcPaint.bottom > ps.rcPaint.top
+                    && dirty.right > dirty.left
+                    && dirty.bottom > dirty.top
                 {
-                    self.render_frame(client, ps.rcPaint);
-                    paint::present(dc, self.c.dc, ps.rcPaint);
+                    self.render_frame(client, dirty);
+                    SetViewportOrgEx(dc, 0, offset, null_mut());
+                    paint::present(dc, self.c.dc, dirty);
+                    SetViewportOrgEx(dc, 0, 0, null_mut());
+                } else {
+                    EndPaint(h, &ps);
+                    return Some(0);
                 }
                 EndPaint(h, &ps);
+                caption::frame(h);
                 // A hover can invalidate just one button on the last frame.
                 // Present the final scene across the entire window in that case.
                 if fading
                     && !self.c.motion.blending()
-                    && (ps.rcPaint.left > 0
-                        || ps.rcPaint.top > 0
-                        || ps.rcPaint.right < client.right
-                        || ps.rcPaint.bottom < client.bottom)
+                    && (dirty.left > 0
+                        || dirty.top > 0
+                        || dirty.right < client.right
+                        || dirty.bottom < client.bottom)
                 {
                     InvalidateRect(h, std::ptr::null(), 0);
                 }
@@ -691,7 +721,7 @@ impl State {
                 let layout = self.c.layout;
                 self.c.motion.hover_damage(|hit| {
                     if !dirty && IsIconic(h) == 0 {
-                        InvalidateRect(h, &paint::damage(layout, hit), 0);
+                        InvalidateRect(h, &caption::shift(h, paint::damage(layout, hit)), 0);
                     }
                 });
                 if self.app.update.ready().is_some()
@@ -755,6 +785,9 @@ impl State {
     }
 }
 unsafe extern "system" fn window(h: HWND, m: u32, w: usize, l: isize) -> isize {
+    if let Some(v) = caption::message(h, m, w, l) {
+        return v;
+    }
     if m == WM_ERASEBKGND {
         return 1;
     }
@@ -923,12 +956,28 @@ fn main() {
                 tracking: false,
             }))
         });
+        caption::enable(h);
         SetTimer(h, 1, 16, None);
         ShowWindow(h, SW_SHOWMAXIMIZED);
         UpdateWindow(h);
         update::notify_success();
         let mut msg = MSG::default();
-        while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+        let mut clock = clock::Clock::new();
+        loop {
+            let active = IsIconic(h) == 0
+                && STATE.with(|s| {
+                    s.borrow().as_ref().is_some_and(|s| {
+                        let a = &s.app;
+                        !a.p["reduce"].yes()
+                            && (s.c.motion.active()
+                                || a.entry.elapsed().as_millis() < 570
+                                || a.hover.elapsed().as_millis() < 560
+                                || a.page_entered.elapsed().as_millis() < 480)
+                    })
+                });
+            if !clock.message(h, &mut msg, active) {
+                break;
+            }
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }

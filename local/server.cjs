@@ -15,7 +15,7 @@ const types={'.js':'text/javascript; charset=utf-8','.css':'text/css; charset=ut
 const index=original.replace(/<link rel="icon".*?>/,'<link rel="icon" href="pulso.svg"><script src="theme.js"></script>')
 .replace('</head>','<link rel="stylesheet" href="apple.css"></head>')
 .replace(' onclick=', ' data-click=').replace('</body>','<dialog id="finder" aria-labelledby="finder-head"></dialog><div id="flyout" hidden></div><div id="paper-copy"></div><script src="actions.js"></script><script src="interface.js"></script></body>')
-.replace('Pulso · v4.3.0','Pulso · v4.3.0 · Web');
+.replace(/Pulso · v\d+\.\d+\.\d+(?=<\/a>)/,'$& · Web');
 const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 function resource(url){
  const file=sources.get(url),home=url==='/'||url==='/index.html';

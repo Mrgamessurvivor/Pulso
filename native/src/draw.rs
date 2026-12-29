@@ -141,6 +141,8 @@ pub const RELEASE: &str = concat!(
 );
 pub struct Canvas {
     pub frames: std::collections::VecDeque<u32>,
+    // One crop per theme. Never cache text or controls from the current lesson.
+    covers: [Option<Box<Canvas>>; 2],
     pub motion: crate::paint::Motion,
     pub layout: crate::paint::Layout,
     pub dc: HDC,
@@ -222,6 +224,7 @@ impl Canvas {
                 hits: vec![],
                 labels: vec![],
                 frames: Default::default(),
+                covers: Default::default(),
                 motion: Default::default(),
                 spoken: String::new(),
                 cursor: (-1, -1),
@@ -251,7 +254,7 @@ impl Canvas {
         self.local = local;
         self.transform(sx, sy, ox, oy);
     }
-    fn transform(&mut self, s: f32, sy: f32, ox: f32, oy: f32) {
+    pub(crate) fn transform(&mut self, s: f32, sy: f32, ox: f32, oy: f32) {
         self.s = s;
         self.sy = sy;
         self.ox = ox;
@@ -463,7 +466,47 @@ impl Canvas {
             }
         }
     }
-    pub fn hero(&self, art: &Art) {
+    pub fn window_icon(&self, x: i32, y: i32, size: i32) {
+        unsafe {
+            let ico = LoadImageW(
+                GetModuleHandleW(std::ptr::null()),
+                1usize as *const u16,
+                IMAGE_ICON,
+                size,
+                size,
+                0,
+            );
+            if !ico.is_null() {
+                DrawIconEx(self.dc, x, y, ico, size, size, 0, null_mut(), DI_NORMAL);
+                DestroyIcon(ico);
+            }
+        }
+    }
+    pub fn hero(&mut self, art: &Art) {
+        // The native canvas is replaced on resize or a DPI change. Cache the
+        // clipped artwork at its exact pixel scale, including antialiased edges.
+        let l = self.layout;
+        let x = (l.x(257) - 2).max(0);
+        let y = (l.y(107) - 2).max(0);
+        let w = (l.x(1242) + 3).min(self.w) - x;
+        let h = (l.y(409) + 3).min(self.h) - y;
+        if w < 1 || h < 1 || i64::from(w) * i64::from(h) > 4_000_000 {
+            self.paint_cover(art);
+            return;
+        }
+        let i = LIGHT.get() as usize;
+        if let Some(saved) = &self.covers[i] {
+            if unsafe { BitBlt(self.dc, x, y, w, h, saved.dc, 0, 0, SRCCOPY) } != 0 {
+                return;
+            }
+        }
+        self.paint_cover(art);
+        let saved = Box::new(Self::screen(w, h));
+        if unsafe { BitBlt(saved.dc, 0, 0, w, h, self.dc, x, y, SRCCOPY) } != 0 {
+            self.covers[i] = Some(saved)
+        }
+    }
+    fn paint_cover(&self, art: &Art) {
         let (x, y, w, h, r) = (257, 107, 985, 302, 24);
         let light = LIGHT.get();
         let paper = if light { 0xd2e6fe } else { 0x223c5b };

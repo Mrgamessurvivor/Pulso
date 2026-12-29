@@ -255,6 +255,8 @@ pub fn update(s: &State) {
         windows_sys::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut origin);
     }
     let layout = s.c.layout;
+    let bar = unsafe { crate::caption::geometry(hwnd) };
+    let offset = crate::caption::height(hwnd);
     let rect = |x: i32, y: i32, w: i32, h: i32| UiaRect {
         left: (x + origin.x) as f64,
         top: (y + origin.y) as f64,
@@ -264,7 +266,7 @@ pub fn update(s: &State) {
     let mut t = Tree {
         hwnd: hwnd as usize,
         title: s.c.spoken.clone(),
-        rect: rect(0, 0, layout.w, layout.h),
+        rect: rect(0, 0, layout.w, layout.h + offset),
         ..Default::default()
     };
     for (i, h) in s.c.hits.iter().enumerate() {
@@ -277,10 +279,30 @@ pub fn update(s: &State) {
         t.items.push(Item {
             a: h.a,
             name,
-            rect: rect(x, y, layout.x(h.x + h.w) - x, layout.y(h.y + h.h) - y),
+            rect: rect(
+                x,
+                y + offset,
+                layout.x(h.x + h.w) - x,
+                layout.y(h.y + h.h) - y,
+            ),
         });
         if s.c.focus == i {
             t.focus = t.items.len()
+        }
+    }
+    if let Some(bar) = bar {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        let zoom = unsafe { IsZoomed(hwnd) } != 0;
+        for (b, (cmd, title)) in bar.buttons.iter().zip([
+            (HTMINBUTTON, "Minimizar"),
+            (HTMAXBUTTON, if zoom { "Restaurar" } else { "Maximizar" }),
+            (HTCLOSE, "Cerrar"),
+        ]) {
+            t.items.push(Item {
+                a: ("caption", cmd as i32),
+                name: title.into(),
+                rect: rect(b.left, b.top, b.right - b.left, b.bottom - b.top),
+            });
         }
     }
     let Ok(mut guard) = CURRENT.lock() else {
@@ -321,6 +343,14 @@ pub fn dispatch(s: &mut State, w: usize, l: isize, invoke: bool) {
     let Some(item) = t.items.get(w - 1) else {
         return;
     };
+    if item.a.0 == "caption" {
+        if invoke {
+            unsafe {
+                crate::caption::command(s.app.window, item.a.1 as u32);
+            }
+        }
+        return;
+    }
     let Some(i) =
         s.c.hits
             .iter()

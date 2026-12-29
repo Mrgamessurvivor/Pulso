@@ -125,7 +125,10 @@ impl State {
                 );
             }
         }
-        let mut p = POINT { x: 35, y: 35 };
+        let mut p = POINT {
+            x: 35,
+            y: 35 + caption::height(h),
+        };
         ClientToScreen(h, &mut p);
         let clicked = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, p.x, p.y, 0, h, null());
         DestroyMenu(menu);
@@ -217,7 +220,7 @@ impl State {
         let mut frames = d.frames.iter().copied().collect::<Vec<_>>();
         frames.sort_unstable();
         if !frames.is_empty() {
-            d.label(270,154,926,38,&format!("F6 · Menú de Windows      ·      Tab para recorrer      ·      Pintura p95 {:.1} ms",frames[(frames.len()*95).div_ceil(100)-1]as f32/1000.),17,DIM,500);
+            d.label(270,154,926,38,&format!("F6 · Menú     ·     F8 · FPS     ·     Tab para recorrer     ·     Pintura p95 {:.1} ms",frames[(frames.len()*95).div_ceil(100)-1]as f32/1000.),17,DIM,500);
         }
         for (i, (act, label)) in entries
             .into_iter()

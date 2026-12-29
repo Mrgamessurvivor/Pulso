@@ -1,8 +1,25 @@
 # Pulso 4 · Windows x64
 
-[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.0/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.0/Pulso.exe) · [Novedades](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
+[Instalador de Windows](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.1/Pulso-Setup.exe) · [Versión portátil](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.1/Pulso.exe) · [Novedades](RELEASE.md) · [Diseño y movimiento](MOVIMIENTO.md)
 
 Elige **Pulso-Setup.exe** para instalar en tu cuenta de Windows. La carpeta de instalación es `%LOCALAPPDATA%\Programs\Pulso`. Puedes desinstalar desde Aplicaciones instaladas. La aplicación, el instalador y el desinstalador son nativos. Están destinados a Windows 10 y 11 de 64 bits en procesadores x64. El instalador permite añadir un acceso directo al escritorio.
+
+## Ventana de Windows en 4.3.1
+
+En la esquina superior derecha, el botón **amarillo** minimiza, el **verde** maximiza o restaura y el **rojo** cierra Pulso. Puedes pulsar en toda la zona del botón original de Windows. Al pasar el cursor aparece un símbolo. Si cambias de idea, arrastra el puntero fuera del botón antes de soltarlo. Al cerrar, Pulso conserva el aviso de tomas pendientes.
+
+Pulsa **F8** en Windows para mostrar u ocultar los FPS junto al semáforo. El contador mide los cuadros que dibuja la aplicación. En reposo conserva la última lectura sin forzar una animación. La barra clásica sigue disponible si inicias Pulso con el contraste alto de Windows.
+
+Para repetir las pruebas de dibujo en PowerShell desde esta carpeta, usa un proceso de prueba aislado. La primera prueba usa superficies de memoria. La segunda crea una ventana fuera de pantalla y comprueba coordenadas del sistema, mensajes de ratón, comandos y tiempos. Usa un perfil temporal. Ninguna de estas pruebas necesita una interfaz de audio.
+
+```powershell
+$env:PULSO_PACING = '1'
+try {
+    cargo test --release --locked --bin pulso windows_frame_ -- --nocapture --test-threads=1
+} finally {
+    Remove-Item Env:PULSO_PACING
+}
+```
 
 ## Buscar y guardar en 4.3.0
 

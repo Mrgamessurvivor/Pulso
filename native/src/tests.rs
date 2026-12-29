@@ -479,7 +479,7 @@ fn yellow_update_button() {
             s.c.cursor = (-1, -1);
             s.render_frame(client, client);
             assert!(!s.c.hits.iter().any(|h| h.a.0 == "updates"));
-            s.app.update.simulate("4.3.1");
+            s.app.update.simulate("5.1.1");
             s.render_frame(client, client);
             s.c.cursor = s.point(
                 layout.x(1242) - (18. * layout.chrome()).round() as i32,
@@ -553,7 +553,7 @@ fn update_tooltip_leaves_no_trace() {
         right: 1280,
         bottom: 840,
     };
-    s.app.update.simulate("4.3.1");
+    s.app.update.simulate("5.1.1");
     s.render_frame(client, client);
     unsafe {
         paint::present(screen.dc, s.c.dc, client);
@@ -582,7 +582,7 @@ fn one_prompt_per_release_and_no_false_updates() {
             .iter()
             .any(|h| matches!(h.a.0, "update" | "updates")));
     }
-    s.app.update.simulate("4.3.1");
+    s.app.update.simulate("5.1.1");
     s.app.go(4);
     s.app.begin(0);
     assert!(!s.app.announce_update());
@@ -598,10 +598,10 @@ fn one_prompt_per_release_and_no_false_updates() {
     assert!(s.c.hits.iter().any(|h| h.a == ("continue", 0)));
     assert!(s.c.hits.iter().any(|h| h.a == ("update", 0)));
     s.act(("dismiss", 0));
-    s.app.update.simulate("4.3.1");
+    s.app.update.simulate("5.1.1");
     assert!(!s.app.announce_update() && !s.app.update.notice);
     assert!(s.app.update.ready().is_some());
-    s.app.update.simulate("4.3.2");
+    s.app.update.simulate("5.1.2");
     assert!(s.app.announce_update());
     unsafe {
         s.key(VK_TAB);
@@ -637,7 +637,7 @@ fn compact_controls_follow_dpi() {
         let l = paint::Layout::at_dpi(w, h, dpi);
         s.c.layout = l;
         assert!(l.side <= 224 * dpi as i32 / 96 && l.side * 100 <= 18 * w);
-        s.app.update.simulate("4.3.1");
+        s.app.update.simulate("5.1.1");
         s.app.go(5);
         s.app.render(&mut s.c, &s.art);
         let controls: Vec<_> =
@@ -683,7 +683,7 @@ fn prompt_hover_never_highlights_controls_behind_it() {
     let screen = Canvas::screen(1280, 840);
     let mut full = Canvas::screen(1280, 840);
     s.app.go(5);
-    s.app.update.simulate("4.3.1");
+    s.app.update.simulate("5.1.1");
     assert!(s.app.announce_update());
     s.render_frame(frame, frame);
     unsafe {
@@ -718,7 +718,7 @@ fn monitor_ui() {
         let l = paint::Layout::at_dpi(w, h, dpi);
         s.c.layout = l;
         assert!(!s.app.monitor.active());
-        s.app.update.simulate("4.3.1");
+        s.app.update.simulate("5.1.1");
         render(&mut s.c, &s.app, &s.art, &format!("monitor-off-{w}"));
         let idle = *s.c.hits.iter().find(|h| h.a.0 == "monitor").unwrap();
         s.app.monitor.simulate();
@@ -1683,4 +1683,408 @@ fn appearance_switch_keeps_hit_targets_and_restore() {
     a.render(&mut d, &art);
     capture(&d, "search-light");
     assert_eq!(d.hits.iter().filter(|h| h.a.0 == "find_open").count(), 7);
+}
+
+// Opt-in pacing check on a real Win32 timer. Draw into a second DIB to
+// exercise the blit without touching the user's visible window or profile.
+#[test]
+fn windows_frame_pacing() {
+    if std::env::var_os("PULSO_PACING").is_none() {
+        return;
+    }
+    unsafe {
+        SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let host = CreateWindowExW(
+            0,
+            wide("STATIC").as_ptr(),
+            null(),
+            0,
+            0,
+            0,
+            0,
+            0,
+            HWND_MESSAGE,
+            null_mut(),
+            GetModuleHandleW(null()),
+            null(),
+        );
+        assert!(!host.is_null());
+        let tick = SetTimer(host, 1, 16, None);
+        assert_ne!(tick, 0);
+        for (w, h) in [(1280, 840), (2560, 1360)] {
+            let mut s = hover_state(w, h);
+            s.app.p["reduce"] = false.into();
+            s.app.readonly = true;
+            let screen = Canvas::screen(w, h);
+            let frame = RECT {
+                left: 0,
+                top: 0,
+                right: w,
+                bottom: h,
+            };
+            s.render_frame(frame, frame);
+            for scene in ["menu", "inicio", "ruta", "cambio"] {
+                let mut stamps = Vec::new();
+                let mut cost = Vec::new();
+                s.app.go(usize::from(scene == "ruta"));
+                s.render_frame(frame, frame);
+                let nav = *s.c.hits.iter().find(|h| h.a == ("go", 1)).unwrap();
+                let mut msg = MSG::default();
+                let mut clock = clock::Clock::new();
+                for n in 0..66 {
+                    loop {
+                        assert!(clock.message(host, &mut msg, true));
+                        if msg.message == WM_TIMER {
+                            break;
+                        }
+                        DispatchMessageW(&msg);
+                    }
+                    let t = Instant::now();
+                    let dirty = if scene == "menu" {
+                        if n % 6 == 0 {
+                            let on = n % 12 == 0;
+                            s.c.cursor = if on { (nav.x + 8, nav.y + 8) } else { (-1, -1) };
+                            s.c.motion.hover(nav, on)
+                        }
+                        s.c.motion.hover_damage(|_| {});
+                        paint::damage(s.c.layout, nav)
+                    } else {
+                        if scene == "cambio" && n % 10 == 0 {
+                            s.act(("go", if n % 20 == 0 { 1 } else { 0 }))
+                        }
+                        frame
+                    };
+                    s.render_frame(frame, dirty);
+                    paint::present(screen.dc, s.c.dc, dirty);
+                    GdiFlush();
+                    if n >= 5 {
+                        stamps.push(Instant::now());
+                        cost.push(t.elapsed().as_micros());
+                    }
+                }
+                cost.sort_unstable();
+                let elapsed = stamps
+                    .last()
+                    .unwrap()
+                    .duration_since(stamps[0])
+                    .as_secs_f64();
+                println!(
+                    "FPS {w}x{h} {scene} fps={:.1} median={:.2}ms p95={:.2}ms",
+                    60. / elapsed,
+                    cost[30] as f64 / 1000.,
+                    cost[57] as f64 / 1000.
+                );
+            }
+        }
+        KillTimer(host, tick);
+        DestroyWindow(host);
+    }
+}
+
+#[test]
+fn cached_cover_matches_first_paint_across_themes() {
+    let mut s = hover_state(1317, 847);
+    for dark in [true, false, true] {
+        s.app.p["dark"] = dark.into();
+        s.app.render(&mut s.c, &s.art);
+        let mut fresh = Canvas::screen(1317, 847);
+        s.app.render(&mut fresh, &s.art);
+        let before = fresh.pixels();
+        s.app.render(&mut s.c, &s.art);
+        let after = s.c.pixels();
+        assert!(
+            before == after,
+            "the cache must not include animated content or change edges"
+        );
+    }
+}
+
+// Opt-in Win32 integration test, exercising the actual paint and timer handlers.
+// Runs alone on an off-screen window with a fresh, non-persistent profile.
+#[test]
+fn windows_frame_window() {
+    if std::env::var_os("PULSO_PACING").is_none() {
+        return;
+    }
+    unsafe extern "system" fn sample(h: HWND, m: u32, w: usize, l: isize) -> isize {
+        if m == WM_CLOSE || m == WM_DESTROY {
+            return 0;
+        }
+        window(h, m, w, l)
+    }
+    unsafe {
+        SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let class = wide("Pulso.QA.Frame");
+        let wc = WNDCLASSW {
+            lpfnWndProc: Some(sample),
+            hInstance: GetModuleHandleW(null()),
+            lpszClassName: class.as_ptr(),
+            style: CS_HREDRAW | CS_VREDRAW,
+            ..Default::default()
+        };
+        assert_ne!(RegisterClassW(&wc), 0);
+        let h = CreateWindowExW(
+            WS_EX_NOACTIVATE,
+            class.as_ptr(),
+            wide("Pulso · QA").as_ptr(),
+            WS_OVERLAPPEDWINDOW,
+            -14500,
+            0,
+            2576,
+            1399,
+            null_mut(),
+            null_mut(),
+            wc.hInstance,
+            null(),
+        );
+        assert!(!h.is_null());
+        SetWindowPos(
+            h,
+            null_mut(),
+            -14500,
+            0,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW,
+        );
+        std::thread::sleep(std::time::Duration::from_millis(90));
+        let mut info = TITLEBARINFOEX {
+            cbSize: std::mem::size_of::<TITLEBARINFOEX>() as u32,
+            ..Default::default()
+        };
+        SendMessageW(h, WM_GETTITLEBARINFOEX, 0, &mut info as *mut _ as isize);
+        let mut s = hover_state(1280, 840);
+        s.app.p["reduce"] = false.into();
+        s.app.p["manualUpdates"] = true.into();
+        s.app.p["dark"] = true.into();
+        s.app.window = h;
+        s.app.readonly = true;
+        s.app.go(0);
+        STATE.with(|slot| slot.replace(Some(s)));
+        caption::enable(h);
+        let mut c = RECT::default();
+        GetClientRect(h, &mut c);
+        let mut origin = POINT::default();
+        ClientToScreen(h, &mut origin);
+        let offset = caption::height(h);
+        let bar = caption::geometry(h).unwrap();
+        println!(
+            "content {}x{} caption {} dpi {} origin {} {}",
+            c.right,
+            c.bottom - offset,
+            offset,
+            GetDpiForWindow(h),
+            origin.x,
+            origin.y
+        );
+        let pack = |x: i32, y: i32| ((y as isize) << 16) | (x as u16 as isize);
+        let hit = |x, y| SendMessageW(h, WM_NCHITTEST, 0, pack(x + origin.x, y + origin.y)) as u32;
+        for (i, b) in bar.buttons.iter().enumerate() {
+            let orig = info.rgrect[[2, 3, 5][i]];
+            println!(
+                "button {i}: orig={}..{} y={}..{}, new={}..{} y={}..{}",
+                orig.left - origin.x,
+                orig.right - origin.x,
+                orig.top - origin.y,
+                orig.bottom - origin.y,
+                b.left,
+                b.right,
+                b.top,
+                b.bottom
+            );
+            if GetDpiForWindow(h) == 96 && orig.right - orig.left >= 36 {
+                assert_eq!(
+                    (b.left, b.right, b.top, b.bottom),
+                    (
+                        orig.left - origin.x,
+                        orig.right - origin.x,
+                        orig.top - origin.y,
+                        orig.bottom - origin.y
+                    )
+                );
+            }
+            let id = [HTMINBUTTON, HTMAXBUTTON, HTCLOSE][i];
+            for (x, y) in [
+                (b.left, b.top),
+                (b.right - 1, b.bottom - 1),
+                ((b.left + b.right) / 2, offset / 2),
+            ] {
+                assert_eq!(hit(x, y), id);
+            }
+            assert_eq!(hit(b.left, b.bottom), HTCLIENT);
+        }
+        assert_eq!(hit(c.right / 2, offset / 2), HTCAPTION);
+        assert_eq!(hit(c.right / 2, 0), HTTOP);
+        assert_eq!(hit(c.right / 2, offset + 1), HTCLIENT);
+        let mut msg = MSG::default();
+        let timer = SetTimer(h, 1, 16, None);
+        SendMessageW(h, WM_KEYDOWN, VK_F8 as usize, 0);
+        InvalidateRect(h, null(), 0);
+        UpdateWindow(h);
+        for (page, label) in [(0, "inicio"), (1, "ruta"), (0, "regreso")] {
+            STATE.with(|v| {
+                let mut a = v.borrow_mut();
+                let s = a.as_mut().unwrap();
+                s.act(("go", page as i32));
+                s.app.entry = Instant::now();
+                s.app.page_entered = s.app.entry;
+            });
+            InvalidateRect(h, null(), 0);
+            UpdateWindow(h);
+            let mut clock = clock::Clock::new();
+            let mut times = vec![];
+            let start = Instant::now();
+            while start.elapsed().as_millis() < 530 {
+                assert!(clock.message(h, &mut msg, true));
+                let mut dirty = RECT::default();
+                let body = msg.message == WM_PAINT
+                    && GetUpdateRect(h, &mut dirty, 0) != 0
+                    && dirty.bottom > offset;
+                DispatchMessageW(&msg);
+                if body {
+                    GdiFlush();
+                    times.push(start.elapsed().as_secs_f64());
+                }
+            }
+            assert!(times.len() >= 3, "no body paint");
+            let mut ms: Vec<_> = times.windows(2).map(|t| (t[1] - t[0]) * 1000.).collect();
+            ms.sort_by(f64::total_cmp);
+            println!(
+                "Win32 {label} {} frames {:.1} fps p95 {:.1}ms",
+                times.len(),
+                ms.len() as f64 / (times.last().unwrap() - times[0]),
+                ms[ms.len() * 95 / 100]
+            );
+        }
+        KillTimer(h, timer);
+        let screen = Canvas::screen(c.right, c.bottom);
+        STATE.with(|slot| {
+            let mut a = slot.borrow_mut();
+            let s = a.as_mut().unwrap();
+            assert_eq!(s.c.h, c.bottom - offset);
+            s.app.readonly = false; // Render only. No ticks or persistence in this block.
+            for theme in [true, false] {
+                s.app.p["dark"] = theme.into();
+                s.app.render(&mut s.c, &s.art);
+                caption::paint(h, screen.dc, s.app.page, theme);
+                BitBlt(screen.dc, 0, offset, c.right, s.c.h, s.c.dc, 0, 0, SRCCOPY);
+                capture(&screen, if theme { "ventana431" } else { "clara431" });
+            }
+            s.app.readonly = true;
+            let btn = s.c.hits.iter().find(|b| b.a == ("theme", 0)).unwrap();
+            let x = s.c.layout.x(btn.x + btn.w / 2);
+            let y = s.c.layout.y(btn.y + btn.h / 2);
+            s.track(pack(x, y + offset));
+            assert_eq!(s.hit(), Some(("theme", 0)));
+        });
+        for (i, b) in bar.buttons.iter().enumerate() {
+            let id = [HTMINBUTTON, HTMAXBUTTON, HTCLOSE][i];
+            for inside in [true, false] {
+                let x = (b.left + b.right) / 2;
+                let y = (b.top + b.bottom) / 2;
+                SendMessageW(
+                    h,
+                    WM_NCLBUTTONDOWN,
+                    id as usize,
+                    pack(origin.x + x, origin.y + y),
+                );
+                SendMessageW(
+                    h,
+                    WM_LBUTTONUP,
+                    0,
+                    pack(x, if inside { y } else { offset + 25 }),
+                );
+                let queued =
+                    PeekMessageW(&mut msg, h, WM_SYSCOMMAND, WM_SYSCOMMAND, PM_REMOVE) != 0;
+                assert_eq!(queued, inside);
+                if inside {
+                    assert_eq!(msg.wParam, [SC_MINIMIZE, SC_MAXIMIZE, SC_CLOSE][i] as usize);
+                }
+            }
+        }
+        drop(screen);
+        caption::message(h, WM_DESTROY, 0, 0);
+        STATE.with(|slot| slot.replace(None));
+        automation::clear();
+        DestroyWindow(h);
+        // Probe a maximized window separately, including the screen corner.
+        let z = CreateWindowExW(
+            WS_EX_NOACTIVATE,
+            class.as_ptr(),
+            wide("Pulso · QA Zoom").as_ptr(),
+            WS_OVERLAPPEDWINDOW | WS_MAXIMIZE,
+            -14500,
+            0,
+            2576,
+            1399,
+            null_mut(),
+            null_mut(),
+            wc.hInstance,
+            null(),
+        );
+        assert!(!z.is_null());
+        SetWindowPos(
+            z,
+            null_mut(),
+            -14500,
+            -8,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW,
+        );
+        std::thread::sleep(std::time::Duration::from_millis(90));
+        assert_ne!(IsZoomed(z), 0);
+        SendMessageW(z, WM_GETTITLEBARINFOEX, 0, &mut info as *mut _ as isize);
+        let mut old_origin = POINT::default();
+        ClientToScreen(z, &mut old_origin);
+        let mut old_win = RECT::default();
+        GetWindowRect(z, &mut old_win);
+        old_origin.y = old_win.top
+            + GetSystemMetricsForDpi(SM_CYSIZEFRAME, GetDpiForWindow(z))
+            + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, GetDpiForWindow(z));
+        caption::enable(z);
+        origin = POINT::default();
+        ClientToScreen(z, &mut origin);
+        let bar = caption::geometry(z).unwrap();
+        GetClientRect(z, &mut c);
+        for (i, b) in bar.buttons.iter().enumerate() {
+            let orig = info.rgrect[[2, 3, 5][i]];
+            println!(
+                "zoom {i}: orig={}..{} y={}..{}, new={}..{} y={}..{}",
+                orig.left - old_origin.x,
+                orig.right - old_origin.x,
+                orig.top - old_origin.y,
+                orig.bottom - old_origin.y,
+                b.left,
+                b.right,
+                b.top,
+                b.bottom
+            );
+            let id = [HTMINBUTTON, HTMAXBUTTON, HTCLOSE][i];
+            if GetDpiForWindow(z) == 96 && orig.right - orig.left >= 36 {
+                assert_eq!(
+                    (b.left, b.right, b.top, b.bottom),
+                    (
+                        orig.left - old_origin.x,
+                        (orig.right - old_origin.x).min(c.right),
+                        (orig.top - old_origin.y).max(0),
+                        orig.bottom - old_origin.y
+                    )
+                );
+            }
+            assert_eq!(
+                SendMessageW(z, WM_NCHITTEST, 0, pack(origin.x + b.right - 1, origin.y)) as u32,
+                id
+            );
+        }
+        caption::command(z, HTMAXBUTTON);
+        assert_ne!(
+            PeekMessageW(&mut msg, z, WM_SYSCOMMAND, WM_SYSCOMMAND, PM_REMOVE),
+            0
+        );
+        assert_eq!(msg.wParam, SC_RESTORE as usize);
+        caption::message(z, WM_DESTROY, 0, 0);
+        DestroyWindow(z);
+        UnregisterClassW(class.as_ptr(), wc.hInstance);
+    }
 }

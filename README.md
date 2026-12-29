@@ -9,7 +9,7 @@
 </blockquote>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.3.0"><img alt="Versión 4.3.0" src="https://img.shields.io/badge/versi%C3%B3n-v4.3.0-006edc?style=flat-square"></a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.3.1"><img alt="Versión 4.3.1" src="https://img.shields.io/badge/versi%C3%B3n-v4.3.1-006edc?style=flat-square"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml"><img alt="Compilación y pruebas de Windows" src="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/windows.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/Mrgamessurvivor/Pulso/blob/main/LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/licencia-MIT-7eddbc?style=flat-square"></a>
   <img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-6cbaef?style=flat-square">
@@ -26,8 +26,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.0/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
-  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.0/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.0/Pulso.html">Descargar edición web</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.0/SHA256SUMS.txt">Verificar archivos</a>
+  <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.1/Pulso-Setup.exe"><img src="./docs/descarga.svg" width="273" alt="Descargar Pulso-Setup.exe"></a>
+  <br><a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.1/Pulso.exe">Abrir sin instalar</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.1/Pulso.html">Descargar edición web</a> · <a href="https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.1/SHA256SUMS.txt">Verificar archivos</a>
 </p>
 
 <p align="center">
@@ -35,7 +35,20 @@
   <br><sub>Panel diario generado por <a href="https://github.com/Mrgamessurvivor/Pulso/actions/workflows/panel.yml">GitHub Actions</a> con datos del repositorio.</sub>
 </p>
 
-## Novedades de 4.3.0
+## Novedades de 4.3.1
+
+En la esquina superior derecha, el botón **amarillo** minimiza, el **verde** maximiza o restaura y el **rojo** cierra Pulso. Puedes pulsar en toda la zona del botón original de Windows. Al pasar el cursor aparece un símbolo. Si cambias de idea, arrastra el puntero fuera del botón antes de soltarlo. Al cerrar, Pulso conserva el aviso de tomas pendientes.
+
+Pulsa **F8** en Windows para mostrar u ocultar los FPS junto al semáforo. El contador mide los cuadros que dibuja la aplicación. En reposo conserva la última lectura sin forzar una animación. La barra clásica sigue disponible si inicias Pulso con el contraste alto de Windows.
+
+<p align="center">
+  <img src="./native/docs/semaforo431.png" width="48%" alt="Controles de ventana en modo oscuro con F8 activo">
+  <img src="./native/docs/semaforo-claro431.png" width="48%" alt="Controles de ventana en modo claro con F8 activo">
+</p>
+
+[Mediciones de rendimiento y notas de la versión](native/RELEASE.md)
+
+## También en 4.3.0
 
 **Elige qué practicar sin recorrer los menús.** En Windows, pulsa **Ctrl + K** o abre la lupa. Escribe `leccion 03`, `A-012` o un tema como `armaduras`. Puedes buscar entre 24 lecciones, 240 prácticas y 16 secciones. Pulsa **Enter** para abrir el primer resultado o **Esc** para volver.
 
@@ -48,7 +61,7 @@
   <img src="./native/docs/buscar430.png" alt="Buscar en Pulso y abrir Mi práctica" width="48%">
 </p>
 
-**[Pulso.html](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.0/Pulso.html)** reúne la edición web en un archivo que puedes abrir sin conexión. Se adapta a pantallas pequeñas. El navegador y la aplicación de Windows guardan el progreso por separado. Exporta una copia JSON antes de cambiar de navegador, equipo o archivo.
+**[Pulso.html](https://github.com/Mrgamessurvivor/Pulso/releases/download/v4.3.1/Pulso.html)** reúne la edición web en un archivo que puedes abrir sin conexión. Se adapta a pantallas pequeñas. El navegador y la aplicación de Windows guardan el progreso por separado. Exporta una copia JSON antes de cambiar de navegador, equipo o archivo.
 
 Para generar el archivo desde la raíz del repositorio, ejecuta `node local/build.cjs Pulso.html` con Node.js 22 o posterior. Para practicar en [localhost](http://localhost:4173), ejecuta `node local/server.cjs`. Las fuentes locales Inter se distribuyen con [SIL OFL](local/OFL-Inter.txt).
 
@@ -161,4 +174,4 @@ Se genera `build/Pulso.html` y su verificación `build/SHA256SUMS.txt`. También
 
 </details>
 
-<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.3.0">Pulso · v4.3.0</a></p>
+<p align="center"><a href="https://github.com/Mrgamessurvivor/Pulso/releases/tag/v4.3.1">Pulso · v4.3.1</a></p>
